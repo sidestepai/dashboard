@@ -1,0 +1,46 @@
+/**
+ * Thin fetch wrapper for the local BFF. Same-origin in prod, via the Vite proxy
+ * in dev, so requests carry the session cookie automatically. The browser holds
+ * no Xano tokens — there is nothing to attach here but the CSRF header.
+ */
+
+/** Custom header the BFF requires on state-changing routes (CSRF defense). */
+const CSRF_HEADERS = { 'x-xanots': '1' } as const;
+
+/** Thrown when the BFF signals the session is dead and re-auth is needed. */
+export class ReauthError extends Error {
+  constructor() {
+    super('reauth_required');
+  }
+}
+
+async function parse<T>(res: Response): Promise<T> {
+  if (res.status === 401) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    if (body.error === 'reauth_required') throw new ReauthError();
+  }
+  if (!res.ok) {
+    throw new Error(`request failed (${res.status})`);
+  }
+  return (await res.json()) as T;
+}
+
+export async function apiGet<T>(path: string): Promise<T> {
+  return parse<T>(await fetch(path, { credentials: 'include' }));
+}
+
+export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
+  return parse<T>(
+    await fetch(path, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json', ...CSRF_HEADERS },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
+  );
+}
+
+/** Proxied Xano GET (forwarded by the BFF with the access token attached). */
+export function xanoGet<T>(path: string): Promise<T> {
+  return apiGet<T>(`/api/xano/${path.replace(/^\/+/, '')}`);
+}
