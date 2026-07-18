@@ -13,6 +13,9 @@ import type { Request, Response } from 'express';
 
 export const SESSION_COOKIE = '__Host-xanots_session';
 
+/** Absolute session lifetime; expired sessions are evicted on access/create. */
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
 export interface UserInfo {
   sub: string | number;
   name?: string;
@@ -45,9 +48,19 @@ export class SessionManager {
 
   /** Create a new server-side session and return its opaque id. */
   create(): string {
+    this.sweep();
     const sessionId = randomBytes(32).toString('base64url');
     this.sessions.set(sessionId, { createdAt: Date.now() });
     return sessionId;
+  }
+
+  /** Evict sessions past their absolute lifetime so the map can't grow without
+   *  bound in a long-running BFF (browser closes, re-auths, etc.). */
+  private sweep(): void {
+    const cutoff = Date.now() - SESSION_TTL_MS;
+    for (const [id, data] of this.sessions) {
+      if (data.createdAt <= cutoff) this.sessions.delete(id);
+    }
   }
 
   /** Resolve the session for a request, or null if absent/invalid. */
@@ -63,6 +76,10 @@ export class SessionManager {
     if (!this.verify(sessionId, sig)) return null;
     const data = this.sessions.get(sessionId);
     if (!data) return null;
+    if (Date.now() - data.createdAt > SESSION_TTL_MS) {
+      this.sessions.delete(sessionId);
+      return null;
+    }
     return { id: sessionId, data };
   }
 

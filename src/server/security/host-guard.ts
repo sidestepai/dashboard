@@ -11,6 +11,12 @@ export function hostGuard(config: AppConfig): RequestHandler {
     `127.0.0.1:${config.appPort}`,
     `localhost:${config.appPort}`,
   ]);
+  // Browsers omit the port from the Host header on the default ports, so accept
+  // the bare host when running on 80/443.
+  if (config.appPort === 80 || config.appPort === 443) {
+    allowed.add('127.0.0.1');
+    allowed.add('localhost');
+  }
   return (req, res, next) => {
     const host = req.headers.host;
     if (!host || !allowed.has(host)) {

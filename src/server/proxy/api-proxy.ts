@@ -30,6 +30,9 @@ export function registerApiRoutes(app: Express, deps: AppDeps): void {
     }
 
     // req.url is the path after the /api/xano mount, including query string.
+    // Path traversal can't escape api:master here: Express normalizes decoded
+    // `..` to a non-matching route (404), and any residual percent-encoding is
+    // forwarded to Xano literally rather than decoded to a traversal.
     const targetPath = req.url.replace(/^\/+/, '');
     const url = masterUrl(deps.config, targetPath);
     const hasBody = !SAFE_METHODS.has(req.method) && req.body != null;

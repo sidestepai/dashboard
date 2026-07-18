@@ -26,9 +26,18 @@ export class PendingAuthStore {
 
   /** Store a verifier and return the state id to send to the AS. */
   create(verifier: string): string {
+    this.sweep();
     const state = randomBytes(16).toString('base64url');
     this.entries.set(state, { verifier, createdAt: this.now() });
     return state;
+  }
+
+  /** Drop expired entries so abandoned login attempts don't accumulate. */
+  private sweep(): void {
+    const cutoff = this.now() - this.ttl;
+    for (const [state, entry] of this.entries) {
+      if (entry.createdAt <= cutoff) this.entries.delete(state);
+    }
   }
 
   /** Consume (single-use) the verifier for a state, if present and unexpired. */

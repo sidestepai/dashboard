@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { Request, Response } from 'express';
 import { SessionManager, SESSION_COOKIE } from './session';
 
@@ -38,6 +38,21 @@ describe('SessionManager', () => {
     expect(header).toMatch(/Secure/i);
     expect(header).toMatch(/SameSite=Strict/i);
     expect(header).toMatch(/Path=\//i);
+  });
+
+  it('evicts a session past its absolute lifetime', () => {
+    vi.useFakeTimers();
+    try {
+      const sessions = new SessionManager('secret');
+      const id = sessions.create();
+      const cookie = cookieValue(sessions, id).split(';')[0];
+      expect(sessions.fromRequest(reqWithCookie(cookie))?.id).toBe(id);
+      // Advance beyond the 12h TTL.
+      vi.advanceTimersByTime(13 * 60 * 60 * 1000);
+      expect(sessions.fromRequest(reqWithCookie(cookie))).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('returns null when the session is unknown to the server', () => {
