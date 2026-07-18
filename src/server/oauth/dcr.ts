@@ -11,6 +11,7 @@ import type { AppConfig } from '../config';
 import { redirectUri } from '../config';
 import type { CredentialStore } from '../store/credentials';
 import type { Discovery } from './discovery';
+import { DEFAULT_SCOPES } from './scopes';
 
 export const SOFTWARE_ID = 'xanots-dashboard';
 const SOFTWARE_VERSION = '0.1.0';
@@ -42,6 +43,9 @@ function registrationPayload(config: AppConfig) {
     client_type: 'public',
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
+    // Register the scopes we'll request: authorize validates requested scopes
+    // against this client whitelist, so they must be declared here.
+    scopes: DEFAULT_SCOPES,
     token_endpoint_auth_method: 'none',
     client_uri: `http://127.0.0.1:${config.appPort}`,
   };

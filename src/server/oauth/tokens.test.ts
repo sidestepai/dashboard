@@ -89,13 +89,13 @@ describe('TokenManager', () => {
         }),
     );
     const tm = new TokenManager({ config, store, discovery: new Discovery(config, fetchImpl as never, META), fetchImpl: fetchImpl as never, now: () => clock });
-    const calls = Promise.all([
-      tm.getFreshAccessToken('c1'),
-      tm.getFreshAccessToken('c1'),
-      tm.getFreshAccessToken('c1'),
-    ]);
-    // Let the microtasks settle so all three reach the single-flight guard.
-    await new Promise((r) => setTimeout(r, 5));
+    // Call refresh() synchronously in one tick: the single-flight guard is
+    // synchronous, so all three share one in-flight promise regardless of I/O
+    // timing.
+    const calls = Promise.all([tm.refresh('c1'), tm.refresh('c1'), tm.refresh('c1')]);
+    // Deterministically wait until the one network call has actually fired
+    // before resolving it (no fixed sleep -> no load-dependent flake).
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
     resolveFetch(tokenResponse({ access_token: 'once', refresh_token: 'r', expires_in: 3600 }));
     const results = await calls;
     expect(results).toEqual(['once', 'once', 'once']);

@@ -88,6 +88,11 @@ describe('DCR', () => {
     expect(captured.token_endpoint_auth_method).toBe('none');
     expect(captured.redirect_uris).toEqual(['http://127.0.0.1:4000/oauth/callback']);
     expect(captured.grant_types).toContain('refresh_token');
+    // Requested scopes must be declared at registration (authorize validates
+    // requested scopes against the client's registered whitelist).
+    expect(captured.scopes).toContain('offline_access');
+    expect(captured.scopes).toContain('profile');
+    expect(captured.scopes).toContain('master:read');
   });
 
   it('reRegister discards the old id and mints a new one', async () => {

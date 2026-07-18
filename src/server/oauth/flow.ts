@@ -17,12 +17,10 @@ import { randomBase64Url, s256Challenge } from './pkce';
 import { ensureClient, reRegister } from './dcr';
 import { ReauthRequiredError } from './tokens';
 import { requireCsrfHeader } from '../security/csrf';
+import { DEFAULT_SCOPE_STRING } from './scopes';
 import type { UserInfo } from '../session/session';
 
-// offline_access is required to receive a refresh token; the identity scopes
-// back userinfo; master:read backs the instance listing. Override via env.
-const DEFAULT_SCOPE =
-  process.env.XANO_OAUTH_SCOPE ?? 'openid profile email offline_access master:read';
+const DEFAULT_SCOPE = DEFAULT_SCOPE_STRING;
 const DEFAULT_RESOURCE = process.env.XANO_OAUTH_RESOURCE ?? '';
 
 /** Where to send the browser after a successful login. */
