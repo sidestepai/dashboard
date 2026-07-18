@@ -1,13 +1,15 @@
 /**
- * BFF entry point. Loads config, builds the app, and binds to loopback only.
- * Binding to 127.0.0.1 (never 0.0.0.0) keeps the server unreachable from other
- * hosts on the network — it is a single-developer local tool.
+ * BFF entry point. Loads config, builds dependencies and the app, and binds to
+ * loopback only. Binding to 127.0.0.1 (never 0.0.0.0) keeps the server
+ * unreachable from other hosts — it is a single-developer local tool.
  */
 import { loadConfig } from './config';
+import { buildDeps } from './deps';
 import { createApp } from './app';
 
 const config = loadConfig();
-const app = createApp({ config });
+const deps = buildDeps(config);
+const app = createApp(deps);
 
 app.listen(config.appPort, '127.0.0.1', () => {
   const mode = config.isProduction ? 'production' : 'development';
