@@ -1,6 +1,6 @@
 ---
 title: "feat: xanots dashboard — OAuth login + authenticated shell"
-status: active
+status: completed
 type: feat
 created: 2026-07-18
 depth: standard
