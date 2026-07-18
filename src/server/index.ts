@@ -3,9 +3,16 @@
  * loopback only. Binding to 127.0.0.1 (never 0.0.0.0) keeps the server
  * unreachable from other hosts — it is a single-developer local tool.
  */
+import { existsSync } from 'node:fs';
 import { loadConfig } from './config';
 import { buildDeps } from './deps';
 import { createApp } from './app';
+
+// Load a local .env (if present) before reading config. Shell-provided env
+// vars still win — loadEnvFile only fills in what the file defines.
+if (existsSync('.env')) {
+  process.loadEnvFile('.env');
+}
 
 const config = loadConfig();
 const deps = buildDeps(config);
