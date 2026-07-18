@@ -56,13 +56,13 @@ describe('API proxy', () => {
   const config = loadConfig({
     XANO_MASTER_URL: 'https://app.dev.xano.com',
     APP_PORT: '4000',
-    XANOTS_SESSION_SECRET: 'test-secret',
+    SIDESTEP_SESSION_SECRET: 'test-secret',
   });
 
   beforeEach(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xanots-proxy-'));
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sidestep-proxy-'));
     store = new FileCredentialStore(dir);
-    await store.saveClient('c1', 'xanots-dashboard');
+    await store.saveClient('c1', 'sidestep-dashboard');
     await store.saveTokens({
       access_token: fakeJwt(),
       refresh_token: 'rt',
@@ -142,7 +142,7 @@ describe('API proxy', () => {
       .post('/api/instance/workspace/1/table')
       .set('Host', HOST)
       .set('Cookie', cookie)
-      .set('x-xanots', '1')
+      .set('x-sidestep', '1')
       .send({});
     expect(ok.status).toBe(200);
   });

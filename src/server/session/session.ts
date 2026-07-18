@@ -15,7 +15,7 @@ import type { Connection } from '../oauth/claims';
 // Plain cookie name (no __Host- prefix): the prefix requires a true HTTPS
 // origin and browsers may reject it over plain-HTTP loopback, even on
 // 127.0.0.1. HttpOnly + Secure + SameSite=Strict still apply.
-export const SESSION_COOKIE = 'xanots_session';
+export const SESSION_COOKIE = 'sidestep_session';
 
 /** Absolute session lifetime; expired sessions are evicted on access/create. */
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;

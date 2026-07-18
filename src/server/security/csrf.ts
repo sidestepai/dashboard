@@ -6,7 +6,7 @@
  */
 import type { RequestHandler } from 'express';
 
-export const CSRF_HEADER = 'x-xanots';
+export const CSRF_HEADER = 'x-sidestep';
 
 export const requireCsrfHeader: RequestHandler = (req, res, next) => {
   if (req.get(CSRF_HEADER) !== '1') {

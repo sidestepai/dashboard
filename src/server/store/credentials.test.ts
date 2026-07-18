@@ -19,7 +19,7 @@ describe('FileCredentialStore', () => {
   let store: FileCredentialStore;
 
   beforeEach(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xanots-test-'));
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sidestep-test-'));
     store = new FileCredentialStore(dir);
   });
 
@@ -32,10 +32,10 @@ describe('FileCredentialStore', () => {
   });
 
   it('round-trips the client_id and software_id', async () => {
-    await store.saveClient('client-123', 'xanots-dashboard');
+    await store.saveClient('client-123', 'sidestep-dashboard');
     const c = await store.load();
     expect(c.client_id).toBe('client-123');
-    expect(c.software_id).toBe('xanots-dashboard');
+    expect(c.software_id).toBe('sidestep-dashboard');
   });
 
   it('writes the file 0600 and the dir 0700', async () => {
@@ -91,7 +91,7 @@ describe('FileCredentialStore', () => {
   });
 
   it('clear() drops tokens but keeps the client registration', async () => {
-    await store.saveClient('client-123', 'xanots-dashboard');
+    await store.saveClient('client-123', 'sidestep-dashboard');
     await store.saveTokens(tokens());
     await store.clear();
     const c = await store.load();
