@@ -10,7 +10,16 @@ import {
   DcrRateLimitedError,
   type DcrDeps,
 } from './dcr';
+import { Discovery, type AsMetadata } from './discovery';
 import { loadConfig } from '../config';
+
+const META: AsMetadata = {
+  authorization_endpoint: 'https://app.xano.com/oauth2/authorize',
+  token_endpoint: 'https://app.xano.com/api:master/oauth/token',
+  registration_endpoint: 'https://app.xano.com/api:master/oauth/register',
+  revocation_endpoint: 'https://app.xano.com/api:master/oauth/revoke',
+  userinfo_endpoint: 'https://app.xano.com/api:master/oauth/userinfo',
+};
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -23,13 +32,17 @@ describe('DCR', () => {
   let dir: string;
   let store: FileCredentialStore;
 
-  const baseDeps = (fetchImpl: typeof fetch): DcrDeps => ({
-    config: loadConfig({ XANO_MASTER_URL: 'https://app.xano.com', APP_PORT: '4000' }),
-    store,
-    fetchImpl,
-    sleep: () => Promise.resolve(), // no real backoff delay in tests
-    maxAttempts: 3,
-  });
+  const baseDeps = (fetchImpl: typeof fetch): DcrDeps => {
+    const config = loadConfig({ XANO_MASTER_URL: 'https://app.xano.com', APP_PORT: '4000' });
+    return {
+      config,
+      store,
+      discovery: new Discovery(config, fetchImpl, META),
+      fetchImpl,
+      sleep: () => Promise.resolve(), // no real backoff delay in tests
+      maxAttempts: 3,
+    };
+  };
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xanots-dcr-'));

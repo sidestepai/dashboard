@@ -63,7 +63,7 @@ describe('OAuth flow', () => {
     const res = await request(app).get('/oauth/login').set('Host', HOST);
     expect(res.status).toBe(302);
     const loc = new URL(res.headers.location);
-    expect(loc.pathname).toContain('/oauth/authorize');
+    expect(loc.pathname).toContain('/oauth2/authorize');
     expect(loc.searchParams.get('client_id')).toBe('c1');
     expect(loc.searchParams.get('code_challenge_method')).toBe('S256');
     expect(loc.searchParams.get('redirect_uri')).toBe('http://127.0.0.1:4000/oauth/callback');

@@ -10,8 +10,8 @@
  */
 import type { AppConfig } from '../config';
 import { redirectUri } from '../config';
-import { masterUrl } from '../xano';
 import type { CredentialStore, StoredTokens } from '../store/credentials';
+import type { Discovery } from './discovery';
 
 /** Refresh this many ms before the access token's absolute expiry. */
 const EXPIRY_SKEW_MS = 30_000;
@@ -34,6 +34,7 @@ interface TokenResponse {
 export interface TokenDeps {
   config: AppConfig;
   store: CredentialStore;
+  discovery: Discovery;
   fetchImpl?: typeof fetch;
   now?: () => number;
 }
@@ -41,6 +42,7 @@ export interface TokenDeps {
 export class TokenManager {
   private readonly config: AppConfig;
   private readonly store: CredentialStore;
+  private readonly discovery: Discovery;
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
   private refreshInFlight: Promise<string> | null = null;
@@ -48,6 +50,7 @@ export class TokenManager {
   constructor(deps: TokenDeps) {
     this.config = deps.config;
     this.store = deps.store;
+    this.discovery = deps.discovery;
     this.fetchImpl = deps.fetchImpl ?? fetch;
     this.now = deps.now ?? Date.now;
   }
@@ -141,7 +144,8 @@ export class TokenManager {
     const creds = await this.store.load();
     const refreshToken = creds.tokens?.refresh_token;
     if (!refreshToken) return;
-    await this.fetchImpl(masterUrl(this.config, 'oauth/revoke'), {
+    const { revocation_endpoint } = await this.discovery.get();
+    await this.fetchImpl(revocation_endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -157,7 +161,8 @@ export class TokenManager {
   private async post(
     body: Record<string, string>,
   ): Promise<TokenResponse | { error: string }> {
-    const res = await this.fetchImpl(masterUrl(this.config, 'oauth/token'), {
+    const { token_endpoint } = await this.discovery.get();
+    const res = await this.fetchImpl(token_endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),

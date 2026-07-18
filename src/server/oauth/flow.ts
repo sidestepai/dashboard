@@ -12,7 +12,6 @@
 import type { Express, Request, Response } from 'express';
 import type { AppConfig } from '../config';
 import { redirectUri } from '../config';
-import { masterUrl } from '../xano';
 import type { AppDeps } from '../deps';
 import { randomBase64Url, s256Challenge } from './pkce';
 import { ensureClient, reRegister } from './dcr';
@@ -20,7 +19,10 @@ import { ReauthRequiredError } from './tokens';
 import { requireCsrfHeader } from '../security/csrf';
 import type { UserInfo } from '../session/session';
 
-const DEFAULT_SCOPE = process.env.XANO_OAUTH_SCOPE ?? '';
+// offline_access is required to receive a refresh token; the identity scopes
+// back userinfo; master:read backs the instance listing. Override via env.
+const DEFAULT_SCOPE =
+  process.env.XANO_OAUTH_SCOPE ?? 'openid profile email offline_access master:read';
 const DEFAULT_RESOURCE = process.env.XANO_OAUTH_RESOURCE ?? '';
 
 /** Where to send the browser after a successful login. */
@@ -35,6 +37,7 @@ function loginError(config: AppConfig, code: string): string {
 
 function buildAuthorizeUrl(
   config: AppConfig,
+  authorizationEndpoint: string,
   params: { clientId: string; challenge: string; state: string },
 ): string {
   const qs = new URLSearchParams({
@@ -47,7 +50,7 @@ function buildAuthorizeUrl(
   });
   if (DEFAULT_SCOPE) qs.set('scope', DEFAULT_SCOPE);
   if (DEFAULT_RESOURCE) qs.set('resource', DEFAULT_RESOURCE);
-  return `${masterUrl(config, 'oauth/authorize')}?${qs.toString()}`;
+  return `${authorizationEndpoint}?${qs.toString()}`;
 }
 
 async function fetchUserInfo(
@@ -55,7 +58,8 @@ async function fetchUserInfo(
   clientId: string,
 ): Promise<UserInfo> {
   const accessToken = await deps.tokens.getFreshAccessToken(clientId);
-  const res = await deps.fetchImpl(masterUrl(deps.config, 'oauth/userinfo'), {
+  const { userinfo_endpoint } = await deps.discovery.get();
+  const res = await deps.fetchImpl(userinfo_endpoint, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
   if (!res.ok) throw new Error(`userinfo failed (${res.status})`);
@@ -71,12 +75,16 @@ export function registerOAuthRoutes(app: Express, deps: AppDeps): void {
       const clientId = await ensureClient({
         config: deps.config,
         store: deps.store,
+        discovery: deps.discovery,
         fetchImpl: deps.fetchImpl,
       });
+      const { authorization_endpoint } = await deps.discovery.get();
       const verifier = randomBase64Url(64);
       const challenge = await s256Challenge(verifier);
       const state = deps.pending.create(verifier);
-      res.redirect(buildAuthorizeUrl(deps.config, { clientId, challenge, state }));
+      res.redirect(
+        buildAuthorizeUrl(deps.config, authorization_endpoint, { clientId, challenge, state }),
+      );
     } catch {
       res.redirect(loginError(deps.config, 'registration_failed'));
     }
@@ -115,6 +123,7 @@ export function registerOAuthRoutes(app: Express, deps: AppDeps): void {
         await reRegister({
           config: deps.config,
           store: deps.store,
+          discovery: deps.discovery,
           fetchImpl: deps.fetchImpl,
         }).catch(() => {});
         res.redirect('/oauth/login');

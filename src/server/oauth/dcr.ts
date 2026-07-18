@@ -9,8 +9,8 @@
  */
 import type { AppConfig } from '../config';
 import { redirectUri } from '../config';
-import { masterUrl } from '../xano';
 import type { CredentialStore } from '../store/credentials';
+import type { Discovery } from './discovery';
 
 export const SOFTWARE_ID = 'xanots-dashboard';
 const SOFTWARE_VERSION = '0.1.0';
@@ -25,6 +25,7 @@ export class DcrRateLimitedError extends DcrError {
 export interface DcrDeps {
   config: AppConfig;
   store: CredentialStore;
+  discovery: Discovery;
   fetchImpl?: typeof fetch;
   /** Injectable delay for backoff (real timers in prod, no-op in tests). */
   sleep?: (ms: number) => Promise<void>;
@@ -50,7 +51,7 @@ async function register(deps: DcrDeps): Promise<string> {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const maxAttempts = deps.maxAttempts ?? 3;
-  const url = masterUrl(deps.config, 'oauth/register');
+  const { registration_endpoint: url } = await deps.discovery.get();
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const res = await fetchImpl(url, {
