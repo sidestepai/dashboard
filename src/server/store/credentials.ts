@@ -41,6 +41,9 @@ export interface CredentialStore {
   /** Remove the stored client registration (e.g. after `invalid_client`). */
   clearClient(): Promise<void>;
   clear(): Promise<void>;
+  /** Non-locking atomic write of a full credential document. Callers that need
+   *  a read-modify-write cycle wrap `load()` + `writeUnlocked()` in `withLock`. */
+  writeUnlocked(creds: Credentials): Promise<void>;
   /** Serialize a read-modify-write cycle across processes and callers. */
   withLock<T>(fn: () => Promise<T>): Promise<T>;
 }
@@ -109,6 +112,10 @@ export class FileCredentialStore implements CredentialStore {
       await fh.close();
     }
     await fs.rename(tmp, this.file);
+  }
+
+  async writeUnlocked(creds: Credentials): Promise<void> {
+    await this.writeAtomic({ ...creds, updated_at: new Date().toISOString() });
   }
 
   private async merge(patch: Partial<Credentials>): Promise<void> {

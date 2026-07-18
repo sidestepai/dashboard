@@ -1,0 +1,104 @@
+/**
+ * Local session management. The browser holds only an opaque, signed session id
+ * in a `__Host-` cookie (HttpOnly, Secure, SameSite=Strict). Session state
+ * (including any cached user identity) lives server-side, keyed by that id. No
+ * Xano token ever reaches the browser (plan R5).
+ *
+ * `Secure` is set even in dev: browsers treat http://127.0.0.1 as a secure
+ * context, so the cookie is still stored and sent over loopback.
+ */
+import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
+import { serialize, parse } from 'cookie';
+import type { Request, Response } from 'express';
+
+export const SESSION_COOKIE = '__Host-xanots_session';
+
+export interface UserInfo {
+  sub: string | number;
+  name?: string;
+  email?: string;
+}
+
+interface SessionData {
+  createdAt: number;
+  user?: UserInfo;
+}
+
+export class SessionManager {
+  private readonly secret: string;
+  private readonly sessions = new Map<string, SessionData>();
+
+  constructor(secret: string) {
+    this.secret = secret;
+  }
+
+  private sign(sessionId: string): string {
+    return createHmac('sha256', this.secret).update(sessionId).digest('hex');
+  }
+
+  private verify(sessionId: string, sig: string): boolean {
+    const expected = this.sign(sessionId);
+    const a = Buffer.from(expected);
+    const b = Buffer.from(sig);
+    return a.length === b.length && timingSafeEqual(a, b);
+  }
+
+  /** Create a new server-side session and return its opaque id. */
+  create(): string {
+    const sessionId = randomBytes(32).toString('base64url');
+    this.sessions.set(sessionId, { createdAt: Date.now() });
+    return sessionId;
+  }
+
+  /** Resolve the session for a request, or null if absent/invalid. */
+  fromRequest(req: Request): { id: string; data: SessionData } | null {
+    const header = req.headers.cookie;
+    if (!header) return null;
+    const raw = parse(header)[SESSION_COOKIE];
+    if (!raw) return null;
+    const dot = raw.lastIndexOf('.');
+    if (dot < 0) return null;
+    const sessionId = raw.slice(0, dot);
+    const sig = raw.slice(dot + 1);
+    if (!this.verify(sessionId, sig)) return null;
+    const data = this.sessions.get(sessionId);
+    if (!data) return null;
+    return { id: sessionId, data };
+  }
+
+  setUser(sessionId: string, user: UserInfo): void {
+    const data = this.sessions.get(sessionId);
+    if (data) data.user = user;
+  }
+
+  destroy(sessionId: string): void {
+    this.sessions.delete(sessionId);
+  }
+
+  /** Attach the signed session cookie to a response. */
+  setCookie(res: Response, sessionId: string): void {
+    const value = `${sessionId}.${this.sign(sessionId)}`;
+    res.setHeader(
+      'Set-Cookie',
+      serialize(SESSION_COOKIE, value, {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'strict',
+        path: '/',
+      }),
+    );
+  }
+
+  clearCookie(res: Response): void {
+    res.setHeader(
+      'Set-Cookie',
+      serialize(SESSION_COOKIE, '', {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'strict',
+        path: '/',
+        maxAge: 0,
+      }),
+    );
+  }
+}
