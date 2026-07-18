@@ -4,29 +4,30 @@ import os from 'node:os';
 import path from 'node:path';
 import { FileCredentialStore, type StoredTokens } from '../store/credentials';
 import { TokenManager, ReauthRequiredError } from './tokens';
-import { Discovery, type AsMetadata } from './discovery';
-import { loadConfig } from '../config';
+import type { RawTokens, TokenProvider } from './provider';
 
-const META: AsMetadata = {
-  authorization_endpoint: 'https://app.xano.com/oauth2/authorize',
-  token_endpoint: 'https://app.xano.com/api:master/oauth/token',
-  registration_endpoint: 'https://app.xano.com/api:master/oauth/register',
-  revocation_endpoint: 'https://app.xano.com/api:master/oauth/revoke',
-  userinfo_endpoint: 'https://app.xano.com/api:master/oauth/userinfo',
-};
-
-function tokenResponse(body: Record<string, unknown>, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
+/** Minimal fake provider; only exchange/refresh are exercised here. */
+class FakeProvider implements TokenProvider {
+  refreshImpl: (rt: string) => Promise<RawTokens> = async () => ({ access_token: 'x' });
+  async buildAuthUrl(): Promise<string> {
+    return 'https://as/authorize';
+  }
+  async exchange(): Promise<RawTokens> {
+    return { access_token: 'a1', refresh_token: 'r1', expires_in: 3600, scope: 's' };
+  }
+  refresh(rt: string): Promise<RawTokens> {
+    return this.refreshImpl(rt);
+  }
+  async revoke(): Promise<void> {}
+  async reset(): Promise<void> {}
 }
 
-const config = loadConfig({ XANO_MASTER_URL: 'https://app.xano.com', APP_PORT: '4000' });
+const invalidGrant = () => Object.assign(new Error('bad'), { error: 'invalid_grant' });
 
 describe('TokenManager', () => {
   let dir: string;
   let store: FileCredentialStore;
+  let provider: FakeProvider;
   let clock: number;
 
   const seedTokens = (t: Partial<StoredTokens>) =>
@@ -38,9 +39,12 @@ describe('TokenManager', () => {
       ...t,
     });
 
+  const manager = () => new TokenManager({ store, provider, now: () => clock });
+
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xanots-tok-'));
     store = new FileCredentialStore(dir);
+    provider = new FakeProvider();
     clock = 1_000_000;
   });
 
@@ -49,64 +53,54 @@ describe('TokenManager', () => {
   });
 
   it('exchanges a code and persists tokens with an absolute expiry', async () => {
-    const fetchImpl = vi.fn(async () =>
-      tokenResponse({ access_token: 'a1', refresh_token: 'r1', expires_in: 3600, scope: 's' }),
-    );
-    const tm = new TokenManager({ config, store, discovery: new Discovery(config, fetchImpl as never, META), fetchImpl: fetchImpl as never, now: () => clock });
-    const tokens = await tm.exchangeCode('code', 'verifier', 'c1');
+    const tokens = await manager().exchangeCode('https://cb?code=x&state=y', {
+      verifier: 'v',
+      state: 'y',
+    });
     expect(tokens.access_token).toBe('a1');
     expect(tokens.expires_at).toBe(clock + 3600_000);
     expect((await store.load()).tokens?.refresh_token).toBe('r1');
   });
 
-  it('returns the cached token when unexpired (no network)', async () => {
+  it('returns the cached token when unexpired (no refresh)', async () => {
     await seedTokens({ access_token: 'cached' });
-    const fetchImpl = vi.fn();
-    const tm = new TokenManager({ config, store, discovery: new Discovery(config, fetchImpl as never, META), fetchImpl: fetchImpl as never, now: () => clock });
-    expect(await tm.getFreshAccessToken('c1')).toBe('cached');
-    expect(fetchImpl).not.toHaveBeenCalled();
+    provider.refreshImpl = vi.fn(async () => ({ access_token: 'should-not-run' }));
+    expect(await manager().getFreshAccessToken()).toBe('cached');
+    expect(provider.refreshImpl).not.toHaveBeenCalled();
   });
 
   it('refreshes and rotates when the token is expired', async () => {
     await seedTokens({ access_token: 'old', refresh_token: 'oldR', expires_at: clock - 1 });
-    const fetchImpl = vi.fn(async () =>
-      tokenResponse({ access_token: 'newA', refresh_token: 'newR', expires_in: 3600 }),
-    );
-    const tm = new TokenManager({ config, store, discovery: new Discovery(config, fetchImpl as never, META), fetchImpl: fetchImpl as never, now: () => clock });
-    expect(await tm.getFreshAccessToken('c1')).toBe('newA');
+    provider.refreshImpl = async () => ({
+      access_token: 'newA',
+      refresh_token: 'newR',
+      expires_in: 3600,
+    });
+    expect(await manager().getFreshAccessToken()).toBe('newA');
     const stored = (await store.load()).tokens;
     expect(stored?.refresh_token).toBe('newR');
     expect(stored?.access_token).toBe('newA');
   });
 
-  it('single-flights concurrent refreshes into one network call', async () => {
+  it('single-flights concurrent refreshes into one provider call', async () => {
     await seedTokens({ expires_at: clock - 1 });
-    let resolveFetch: (r: Response) => void = () => {};
-    const fetchImpl = vi.fn(
-      () =>
-        new Promise<Response>((r) => {
-          resolveFetch = r;
-        }),
-    );
-    const tm = new TokenManager({ config, store, discovery: new Discovery(config, fetchImpl as never, META), fetchImpl: fetchImpl as never, now: () => clock });
-    // Call refresh() synchronously in one tick: the single-flight guard is
-    // synchronous, so all three share one in-flight promise regardless of I/O
-    // timing.
-    const calls = Promise.all([tm.refresh('c1'), tm.refresh('c1'), tm.refresh('c1')]);
-    // Deterministically wait until the one network call has actually fired
-    // before resolving it (no fixed sleep -> no load-dependent flake).
-    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
-    resolveFetch(tokenResponse({ access_token: 'once', refresh_token: 'r', expires_in: 3600 }));
-    const results = await calls;
-    expect(results).toEqual(['once', 'once', 'once']);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    let resolve: (t: RawTokens) => void = () => {};
+    const spy = vi.fn(() => new Promise<RawTokens>((r) => (resolve = r)));
+    provider.refreshImpl = spy;
+    const tm = manager();
+    const calls = Promise.all([tm.refresh(), tm.refresh(), tm.refresh()]);
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    resolve({ access_token: 'once', refresh_token: 'r', expires_in: 3600 });
+    expect(await calls).toEqual(['once', 'once', 'once']);
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 
   it('clears tokens and signals re-auth on invalid_grant', async () => {
     await seedTokens({ expires_at: clock - 1 });
-    const fetchImpl = vi.fn(async () => tokenResponse({ error: 'invalid_grant' }, 400));
-    const tm = new TokenManager({ config, store, discovery: new Discovery(config, fetchImpl as never, META), fetchImpl: fetchImpl as never, now: () => clock });
-    await expect(tm.getFreshAccessToken('c1')).rejects.toBeInstanceOf(ReauthRequiredError);
+    provider.refreshImpl = async () => {
+      throw invalidGrant();
+    };
+    await expect(manager().getFreshAccessToken()).rejects.toBeInstanceOf(ReauthRequiredError);
     expect((await store.load()).tokens).toBeUndefined();
   });
 });

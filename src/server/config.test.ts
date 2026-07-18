@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { loadConfig, redirectUri, ConfigError } from './config';
-import { masterUrl } from './xano';
 
 describe('loadConfig', () => {
   it('returns defaults when env is unset', () => {
@@ -38,21 +37,5 @@ describe('loadConfig', () => {
   it('builds the loopback redirect at the configured port', () => {
     const cfg = loadConfig({ APP_PORT: '4100' });
     expect(redirectUri(cfg)).toBe('http://127.0.0.1:4100/oauth/callback');
-  });
-});
-
-describe('masterUrl', () => {
-  it('builds an api:master path for a base without trailing slash', () => {
-    const cfg = loadConfig({ XANO_MASTER_URL: 'https://app.xano.com' });
-    expect(masterUrl(cfg, 'oauth/token')).toBe(
-      'https://app.xano.com/api:master/oauth/token',
-    );
-  });
-
-  it('builds an api:master path for a base with trailing slash and leading-slash path', () => {
-    const cfg = loadConfig({ XANO_MASTER_URL: 'https://app.xano.com/' });
-    expect(masterUrl(cfg, '/instance')).toBe(
-      'https://app.xano.com/api:master/instance',
-    );
   });
 });

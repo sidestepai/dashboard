@@ -1,67 +1,61 @@
 /**
- * Authenticated dashboard shell. Proves the auth + proxy loop by rendering the
- * signed-in identity (from the header, via /api/session) and the developer's
- * accessible instances fetched through the BFF proxy. Real feature panels come
- * later.
+ * Authenticated dashboard shell. Keeps it simple: shows the instance and
+ * workspace the user selected at consent (from the token claims) plus their
+ * identity — all delivered by /api/session, so no extra API call is needed yet.
  */
-import { useCallback, useEffect, useState } from 'react';
-import { xanoGet, ReauthError } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
-import { Loading } from '../components/Loading';
-import { InstanceList, type Instance } from '../components/InstanceList';
 
-type LoadState =
-  | { kind: 'loading' }
-  | { kind: 'ready'; instances: Instance[] }
-  | { kind: 'error' };
+/** Pretty instance host from its API origin (e.g. inst.xano.io). */
+function hostOf(origin: string | null): string {
+  if (!origin) return 'unknown';
+  try {
+    return new URL(origin).host;
+  } catch {
+    return origin;
+  }
+}
+
+function Field({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs uppercase tracking-wide text-slate-500">{label}</span>
+      <span className="font-mono text-sm text-slate-100 break-all">{value}</span>
+    </div>
+  );
+}
 
 export function DashboardPage() {
-  const { user, setUnauthenticated } = useAuth();
-  const [state, setState] = useState<LoadState>({ kind: 'loading' });
-
-  const load = useCallback(async () => {
-    setState({ kind: 'loading' });
-    try {
-      const instances = await xanoGet<Instance[]>('instance');
-      setState({ kind: 'ready', instances });
-    } catch (err) {
-      if (err instanceof ReauthError) {
-        setUnauthenticated();
-        return;
-      }
-      setState({ kind: 'error' });
-    }
-  }, [setUnauthenticated]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { user, connection } = useAuth();
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-2xl">
       <div className="mb-6">
         <h1 className="text-xl font-semibold text-slate-100">
           Welcome{user?.name ? `, ${user.name}` : ''}
         </h1>
-        <p className="text-sm text-slate-400">Your Xano instances</p>
+        <p className="text-sm text-slate-400">You're connected to a Xano instance.</p>
       </div>
 
-      {state.kind === 'loading' && <Loading label="Loading instances…" />}
+      <div className="grid gap-5 rounded-xl border border-slate-800 bg-midnight/40 p-6 sm:grid-cols-2">
+        <Field label="Instance" value={hostOf(connection?.instanceOrigin ?? null)} />
+        <Field
+          label="Instance ID"
+          value={connection?.instanceId != null ? String(connection.instanceId) : '—'}
+        />
+        <Field
+          label="Workspace"
+          value={connection?.workspaceId != null ? String(connection.workspaceId) : '—'}
+        />
+        <Field label="Role" value={connection?.role ?? '—'} />
+        <Field label="Signed in as" value={user?.email ?? user?.name ?? '—'} />
+        <Field label="Workspace GUID" value={connection?.workspaceGuid ?? '—'} />
+      </div>
 
-      {state.kind === 'error' && (
-        <div className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-6 text-center">
-          <p className="mb-3 text-sm text-danger">Couldn't load your instances.</p>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="rounded-md border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-slate-500"
-          >
-            Retry
-          </button>
-        </div>
+      {!connection?.instanceOrigin && (
+        <p className="mt-4 text-sm text-slate-500">
+          Couldn't read the connected instance from your session. Try signing out and back in.
+        </p>
       )}
-
-      {state.kind === 'ready' && <InstanceList instances={state.instances} />}
     </div>
   );
 }

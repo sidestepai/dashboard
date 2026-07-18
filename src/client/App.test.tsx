@@ -28,18 +28,29 @@ describe('App', () => {
         if (url.includes('/api/session')) {
           return loggedOut
             ? json({ authenticated: false })
-            : json({ authenticated: true, user: { sub: 1, email: 'dev@xano.com' } });
+            : json({
+                authenticated: true,
+                user: { sub: 1, email: 'dev@xano.com' },
+                connection: {
+                  instanceOrigin: 'https://inst.xano.io',
+                  instanceId: 6670,
+                  workspaceId: 3,
+                  workspaceGuid: 'ws-guid',
+                  role: 'owner',
+                  sub: '1',
+                },
+              });
         }
-        if (url.includes('/api/xano/instance')) return json([{ id: 1, display: 'inst-a' }]);
         void init;
         return json({}, 404);
       }),
     );
     render(<App />);
 
-    // Dashboard renders with identity + instances.
-    expect(await screen.findByText('inst-a')).toBeInTheDocument();
-    expect(screen.getByText('dev@xano.com')).toBeInTheDocument();
+    // Dashboard renders with identity + connected instance (email appears in
+    // both the header and the dashboard body).
+    expect(await screen.findByText('inst.xano.io')).toBeInTheDocument();
+    expect(screen.getAllByText('dev@xano.com').length).toBeGreaterThan(0);
 
     // Sign out returns to the login page.
     await userEvent.click(screen.getByRole('button', { name: /sign out/i }));

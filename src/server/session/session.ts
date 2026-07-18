@@ -10,6 +10,7 @@
 import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import { serialize, parse } from 'cookie';
 import type { Request, Response } from 'express';
+import type { Connection } from '../oauth/claims';
 
 // Plain cookie name (no __Host- prefix): the prefix requires a true HTTPS
 // origin and browsers may reject it over plain-HTTP loopback, even on
@@ -28,6 +29,7 @@ export interface UserInfo {
 interface SessionData {
   createdAt: number;
   user?: UserInfo;
+  connection?: Connection;
 }
 
 export class SessionManager {
@@ -86,9 +88,12 @@ export class SessionManager {
     return { id: sessionId, data };
   }
 
-  setUser(sessionId: string, user: UserInfo): void {
+  setProfile(sessionId: string, user: UserInfo, connection: Connection): void {
     const data = this.sessions.get(sessionId);
-    if (data) data.user = user;
+    if (data) {
+      data.user = user;
+      data.connection = connection;
+    }
   }
 
   destroy(sessionId: string): void {

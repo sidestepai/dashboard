@@ -1,29 +1,25 @@
 /**
- * OAuth authorization-code + PKCE flow, driven by the BFF. The browser only
- * ever performs top-level navigations here; the BFF holds the verifier/state in
- * memory, exchanges the code, and issues the local session.
+ * OAuth authorization-code + PKCE flow, driven by the BFF via openid-client.
+ * The browser only performs top-level navigations; the BFF holds the PKCE
+ * verifier/state in memory, exchanges the code, resolves the connected
+ * instance/workspace, and issues the local session.
  *
  * Routes:
- *   GET  /oauth/login    -> 302 to the Xano authorize URL (with PKCE)
- *   GET  /oauth/callback -> validate state, exchange code, set session, 302 SPA
+ *   GET  /oauth/login    -> 302 to the Xano authorize URL (PKCE)
+ *   GET  /oauth/callback -> exchange code, resolve identity, set session, 302 SPA
  *   POST /oauth/logout   -> revoke refresh token, clear store + session
- *   GET  /api/session    -> { authenticated, user? } for the SPA
+ *   GET  /api/session    -> { authenticated, user?, connection? } for the SPA
  */
+import { randomBytes } from 'node:crypto';
 import type { Express, Request, Response } from 'express';
 import type { AppConfig } from '../config';
 import { redirectUri } from '../config';
 import type { AppDeps } from '../deps';
-import { randomBase64Url, s256Challenge } from './pkce';
-import { ensureClient, reRegister } from './dcr';
-import { ReauthRequiredError } from './tokens';
+import { ReauthRequiredError, oauthErrorCode } from './tokens';
+import { decodeConnection, type Connection } from './claims';
 import { requireCsrfHeader } from '../security/csrf';
-import { DEFAULT_SCOPE_STRING } from './scopes';
 import type { UserInfo } from '../session/session';
 
-const DEFAULT_SCOPE = DEFAULT_SCOPE_STRING;
-const DEFAULT_RESOURCE = process.env.XANO_OAUTH_RESOURCE ?? '';
-
-/** Where to send the browser after a successful login. */
 function spaHome(config: AppConfig): string {
   return config.isProduction ? '/' : 'http://127.0.0.1:5173/';
 }
@@ -33,35 +29,28 @@ function loginError(config: AppConfig, code: string): string {
   return `${base}?error=${encodeURIComponent(code)}`;
 }
 
-function buildAuthorizeUrl(
-  config: AppConfig,
-  authorizationEndpoint: string,
-  params: { clientId: string; challenge: string; state: string },
-): string {
-  const qs = new URLSearchParams({
-    client_id: params.clientId,
-    redirect_uri: redirectUri(config),
-    response_type: 'code',
-    code_challenge: params.challenge,
-    code_challenge_method: 'S256',
-    state: params.state,
-  });
-  if (DEFAULT_SCOPE) qs.set('scope', DEFAULT_SCOPE);
-  if (DEFAULT_RESOURCE) qs.set('resource', DEFAULT_RESOURCE);
-  return `${authorizationEndpoint}?${qs.toString()}`;
+interface Identity {
+  user: UserInfo;
+  connection: Connection;
 }
 
-async function fetchUserInfo(
-  deps: AppDeps,
-  clientId: string,
-): Promise<UserInfo> {
-  const accessToken = await deps.tokens.getFreshAccessToken(clientId);
-  const { userinfo_endpoint } = await deps.discovery.get();
-  const res = await deps.fetchImpl(userinfo_endpoint, {
+/**
+ * Resolve the connected instance/workspace (from token claims) and the user's
+ * identity (from the instance meta API's auth/me). Throws ReauthRequiredError
+ * when there are no usable tokens.
+ */
+async function resolveIdentity(deps: AppDeps): Promise<Identity> {
+  const accessToken = await deps.tokens.getFreshAccessToken();
+  const connection = decodeConnection(accessToken);
+  if (!connection.instanceOrigin) {
+    throw new Error('token has no instance audience');
+  }
+  const res = await deps.fetchImpl(`${connection.instanceOrigin}/api:meta/auth/me`, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
-  if (!res.ok) throw new Error(`userinfo failed (${res.status})`);
-  return (await res.json()) as UserInfo;
+  if (!res.ok) throw new Error(`auth/me failed (${res.status})`);
+  const me = (await res.json()) as { id: string | number; name?: string; email?: string };
+  return { user: { sub: me.id, name: me.name, email: me.email }, connection };
 }
 
 export function registerOAuthRoutes(app: Express, deps: AppDeps): void {
@@ -70,31 +59,22 @@ export function registerOAuthRoutes(app: Express, deps: AppDeps): void {
 
   app.get('/oauth/login', async (_req: Request, res: Response) => {
     try {
-      const clientId = await ensureClient({
-        config: deps.config,
-        store: deps.store,
-        discovery: deps.discovery,
-        fetchImpl: deps.fetchImpl,
-      });
-      const { authorization_endpoint } = await deps.discovery.get();
-      const verifier = randomBase64Url(64);
-      const challenge = await s256Challenge(verifier);
+      const verifier = randomBytes(64).toString('base64url');
       const state = deps.pending.create(verifier);
-      res.redirect(
-        buildAuthorizeUrl(deps.config, authorization_endpoint, { clientId, challenge, state }),
-      );
+      const url = await deps.provider.buildAuthUrl({ verifier, state });
+      res.redirect(url);
     } catch {
       res.redirect(loginError(deps.config, 'registration_failed'));
     }
   });
 
   app.get('/oauth/callback', async (req: Request, res: Response) => {
-    const { code, state, error } = req.query as Record<string, string>;
+    const { state, error } = req.query as Record<string, string>;
     if (error) {
       res.redirect(loginError(deps.config, error));
       return;
     }
-    if (!code || !state) {
+    if (!state) {
       res.redirect(loginError(deps.config, 'invalid_callback'));
       return;
     }
@@ -104,26 +84,18 @@ export function registerOAuthRoutes(app: Express, deps: AppDeps): void {
       return;
     }
 
-    const clientId = (await deps.store.load()).client_id;
-    if (!clientId) {
-      res.redirect(loginError(deps.config, 'no_client'));
-      return;
-    }
+    // Reconstruct the full callback URL (with code/state/iss) for openid-client.
+    const qIndex = req.originalUrl.indexOf('?');
+    const callbackUrl = redirectUri(deps.config) + (qIndex >= 0 ? req.originalUrl.slice(qIndex) : '');
 
     try {
-      await deps.tokens.exchangeCode(code, verifier, clientId);
+      await deps.tokens.exchangeCode(callbackUrl, { verifier, state });
     } catch (err) {
-      const message = err instanceof Error ? err.message : '';
-      // A revoked/expired dynamic client can't be salvaged mid-flight (the code
-      // is bound to the old client) — re-register and restart the flow once.
-      if (message.includes('invalid_client') && Date.now() - lastReRegisterAt > 30_000) {
+      // A revoked/expired dynamic client can't be salvaged mid-flight — reset
+      // the registration and restart the flow once.
+      if (oauthErrorCode(err) === 'invalid_client' && Date.now() - lastReRegisterAt > 30_000) {
         lastReRegisterAt = Date.now();
-        await reRegister({
-          config: deps.config,
-          store: deps.store,
-          discovery: deps.discovery,
-          fetchImpl: deps.fetchImpl,
-        }).catch(() => {});
+        await deps.provider.reset().catch(() => {});
         res.redirect('/oauth/login');
         return;
       }
@@ -132,14 +104,14 @@ export function registerOAuthRoutes(app: Express, deps: AppDeps): void {
     }
 
     const sessionId = deps.sessions.create();
-    // Best-effort identity cache; the dashboard can also fetch it via proxy.
     try {
-      deps.sessions.setUser(sessionId, await fetchUserInfo(deps, clientId));
+      const identity = await resolveIdentity(deps);
+      deps.sessions.setProfile(sessionId, identity.user, identity.connection);
       // eslint-disable-next-line no-console
-      console.log('oauth callback: token exchange + userinfo OK; session issued');
+      console.log('oauth callback: token exchange + identity OK; session issued');
     } catch (err) {
       // eslint-disable-next-line no-console
-      console.warn('oauth callback: userinfo failed (session still issued):', String(err));
+      console.warn('oauth callback: identity resolution failed (session still issued):', String(err));
     }
     deps.sessions.setCookie(res, sessionId);
     res.redirect(spaHome(deps.config));
@@ -147,8 +119,7 @@ export function registerOAuthRoutes(app: Express, deps: AppDeps): void {
 
   app.post('/oauth/logout', requireCsrfHeader, async (req: Request, res: Response) => {
     const session = deps.sessions.fromRequest(req);
-    const clientId = (await deps.store.load()).client_id;
-    if (clientId) await deps.tokens.revoke(clientId);
+    await deps.tokens.revoke();
     await deps.store.clear();
     if (session) deps.sessions.destroy(session.id);
     deps.sessions.clearCookie(res);
@@ -158,29 +129,23 @@ export function registerOAuthRoutes(app: Express, deps: AppDeps): void {
   app.get('/api/session', async (req: Request, res: Response) => {
     const session = deps.sessions.fromRequest(req);
     if (!session) {
-      // eslint-disable-next-line no-console
-      console.log('/api/session: no valid session cookie present');
       res.json({ authenticated: false });
       return;
     }
     if (session.data.user) {
-      res.json({ authenticated: true, user: session.data.user });
+      res.json({
+        authenticated: true,
+        user: session.data.user,
+        connection: session.data.connection ?? null,
+      });
       return;
     }
-    // Resolve identity lazily. Only a genuine re-auth condition (missing client
-    // or a rejected refresh) marks the session dead — a transient userinfo
-    // failure must NOT log the user out; they still hold valid tokens.
-    const clientId = (await deps.store.load()).client_id;
-    if (!clientId) {
-      deps.sessions.destroy(session.id);
-      deps.sessions.clearCookie(res);
-      res.json({ authenticated: false });
-      return;
-    }
+    // Resolve lazily. Only a genuine re-auth condition marks the session dead —
+    // a transient identity failure must NOT log the user out.
     try {
-      const user = await fetchUserInfo(deps, clientId);
-      deps.sessions.setUser(session.id, user);
-      res.json({ authenticated: true, user });
+      const identity = await resolveIdentity(deps);
+      deps.sessions.setProfile(session.id, identity.user, identity.connection);
+      res.json({ authenticated: true, user: identity.user, connection: identity.connection });
     } catch (err) {
       if (err instanceof ReauthRequiredError) {
         deps.sessions.destroy(session.id);
@@ -188,10 +153,9 @@ export function registerOAuthRoutes(app: Express, deps: AppDeps): void {
         res.json({ authenticated: false });
         return;
       }
-      // Authenticated, but identity couldn't be fetched right now.
       // eslint-disable-next-line no-console
-      console.warn('/api/session: userinfo failed but session is valid:', String(err));
-      res.json({ authenticated: true, user: null });
+      console.warn('/api/session: identity failed but session is valid:', String(err));
+      res.json({ authenticated: true, user: null, connection: null });
     }
   });
 }

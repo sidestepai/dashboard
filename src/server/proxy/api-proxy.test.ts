@@ -8,14 +8,36 @@ import { loadConfig } from '../config';
 import { FileCredentialStore } from '../store/credentials';
 import { buildDeps, type AppDeps } from '../deps';
 import { createApp } from '../app';
+import type { RawTokens, TokenProvider } from '../oauth/provider';
 
 const HOST = '127.0.0.1:4000';
+const INSTANCE = 'https://inst.xano.io';
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json' },
   });
+}
+
+function fakeJwt(marker = 'a'): string {
+  const h = Buffer.from(JSON.stringify({ alg: 'none' })).toString('base64url');
+  const p = Buffer.from(JSON.stringify({ aud: INSTANCE, sub: 42, marker })).toString('base64url');
+  return `${h}.${p}.`;
+}
+
+class FakeProvider implements TokenProvider {
+  async buildAuthUrl(): Promise<string> {
+    return 'https://as/authorize';
+  }
+  async exchange(): Promise<RawTokens> {
+    return { access_token: fakeJwt(), expires_in: 3600 };
+  }
+  async refresh(): Promise<RawTokens> {
+    return { access_token: fakeJwt('fresh'), refresh_token: 'rt2', expires_in: 3600 };
+  }
+  async revoke(): Promise<void> {}
+  async reset(): Promise<void> {}
 }
 
 function cookieFor(deps: AppDeps): string {
@@ -32,7 +54,7 @@ describe('API proxy', () => {
   let dir: string;
   let store: FileCredentialStore;
   const config = loadConfig({
-    XANO_MASTER_URL: 'https://app.xano.com',
+    XANO_MASTER_URL: 'https://app.dev.xano.com',
     APP_PORT: '4000',
     XANOTS_SESSION_SECRET: 'test-secret',
   });
@@ -42,7 +64,7 @@ describe('API proxy', () => {
     store = new FileCredentialStore(dir);
     await store.saveClient('c1', 'xanots-dashboard');
     await store.saveTokens({
-      access_token: 'at',
+      access_token: fakeJwt(),
       refresh_token: 'rt',
       expires_at: Date.now() + 3600_000,
       scope: 's',
@@ -53,75 +75,71 @@ describe('API proxy', () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
-  it('forwards an authenticated GET with the Bearer token and returns the body', async () => {
+  it('forwards an authenticated GET to the instance meta API with the Bearer token', async () => {
     let sentAuth = '';
-    const impl = vi.fn(async (_url: string, init?: RequestInit) => {
+    let sentUrl = '';
+    const impl = vi.fn(async (url: string, init?: RequestInit) => {
+      sentUrl = url;
       sentAuth = (init?.headers as Record<string, string>).authorization;
-      return json([{ id: 1, name: 'inst-a' }]);
+      return json([{ id: 1, name: 'ws-a' }]);
     });
-    const deps = buildDeps(config, { store, fetchImpl: impl as never });
+    const deps = buildDeps(config, { store, provider: new FakeProvider(), fetchImpl: impl as never });
     const app = createApp(deps);
     const res = await request(app)
-      .get('/api/xano/instance')
+      .get('/api/instance/workspace')
       .set('Host', HOST)
       .set('Cookie', cookieFor(deps));
     expect(res.status).toBe(200);
-    expect(res.body).toEqual([{ id: 1, name: 'inst-a' }]);
-    expect(sentAuth).toBe('Bearer at');
+    expect(res.body).toEqual([{ id: 1, name: 'ws-a' }]);
+    expect(sentUrl).toBe(`${INSTANCE}/api:meta/workspace`);
+    expect(sentAuth).toMatch(/^Bearer /);
   });
 
   it('rejects an unauthenticated request with reauth_required', async () => {
     const impl = vi.fn();
-    const app = createApp(buildDeps(config, { store, fetchImpl: impl as never }));
-    const res = await request(app).get('/api/xano/instance').set('Host', HOST);
+    const app = createApp(buildDeps(config, { store, provider: new FakeProvider(), fetchImpl: impl as never }));
+    const res = await request(app).get('/api/instance/workspace').set('Host', HOST);
     expect(res.status).toBe(401);
     expect(res.body.error).toBe('reauth_required');
     expect(impl).not.toHaveBeenCalled();
   });
 
   it('refreshes once and retries on an upstream 401', async () => {
-    // Force the stored token to look expired so refresh runs deterministically.
     await store.saveTokens({
-      access_token: 'stale',
+      access_token: fakeJwt('stale'),
       refresh_token: 'rt',
       expires_at: Date.now() - 1,
       scope: 's',
     });
-    let call = 0;
-    const impl = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.endsWith('/oauth/token')) {
-        return json({ access_token: 'fresh', refresh_token: 'rt2', expires_in: 3600 });
-      }
-      call += 1;
-      const auth = (init?.headers as Record<string, string>).authorization;
-      if (auth === 'Bearer fresh') return json({ ok: true });
-      return json({ error: 'unauthorized' }, 401);
+    const impl = vi.fn(async (_url: string, init?: RequestInit) => {
+      const auth = (init?.headers as Record<string, string>).authorization ?? '';
+      // The refreshed token's payload carries marker "fresh"; the stale one doesn't.
+      return decode(auth).includes('fresh')
+        ? json({ ok: true })
+        : json({ error: 'unauthorized' }, 401);
     });
-    const deps = buildDeps(config, { store, fetchImpl: impl as never });
+    const deps = buildDeps(config, { store, provider: new FakeProvider(), fetchImpl: impl as never });
     const app = createApp(deps);
     const res = await request(app)
-      .get('/api/xano/oauth/userinfo')
+      .get('/api/instance/auth/me')
       .set('Host', HOST)
       .set('Cookie', cookieFor(deps));
     expect(res.status).toBe(200);
-    expect(call).toBeGreaterThanOrEqual(1);
   });
 
   it('requires the CSRF header on state-changing proxied calls', async () => {
     const impl = vi.fn(async () => json({ ok: true }));
-    const deps = buildDeps(config, { store, fetchImpl: impl as never });
+    const deps = buildDeps(config, { store, provider: new FakeProvider(), fetchImpl: impl as never });
     const app = createApp(deps);
     const cookie = cookieFor(deps);
-
     const blocked = await request(app)
-      .post('/api/xano/instance/1/stats')
+      .post('/api/instance/workspace/1/table')
       .set('Host', HOST)
       .set('Cookie', cookie)
       .send({});
     expect(blocked.status).toBe(403);
-
     const ok = await request(app)
-      .post('/api/xano/instance/1/stats')
+      .post('/api/instance/workspace/1/table')
       .set('Host', HOST)
       .set('Cookie', cookie)
       .set('x-xanots', '1')
@@ -131,9 +149,21 @@ describe('API proxy', () => {
 
   it('rejects a request with a non-loopback Host (DNS rebind)', async () => {
     const impl = vi.fn();
-    const app = createApp(buildDeps(config, { store, fetchImpl: impl as never }));
-    const res = await request(app).get('/api/xano/instance').set('Host', 'evil.com');
+    const app = createApp(buildDeps(config, { store, provider: new FakeProvider(), fetchImpl: impl as never }));
+    const res = await request(app).get('/api/instance/workspace').set('Host', 'evil.com');
     expect(res.status).toBe(403);
     expect(res.body.error).toBe('forbidden_host');
   });
 });
+
+/** Decode a Bearer JWT's payload segment for the retry assertion. */
+function decode(auth: string): string {
+  const tok = auth.replace(/^Bearer /, '');
+  const parts = tok.split('.');
+  if (parts.length !== 3) return '';
+  try {
+    return Buffer.from(parts[1], 'base64url').toString('utf8');
+  } catch {
+    return '';
+  }
+}

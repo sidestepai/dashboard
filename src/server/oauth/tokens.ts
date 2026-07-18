@@ -1,20 +1,16 @@
 /**
- * Token lifecycle: authorization-code exchange, refresh with rotation, and
- * revocation. Access/refresh tokens are persisted via the credential store and
- * never returned to the browser.
- *
- * Rotation safety (plan KTD-5): refreshes are single-flighted in-process and
- * the read-modify-write is serialized through the store's cross-process lock,
- * so a rotated refresh token is never replayed (which would trigger family
- * revocation at the AS).
+ * Token lifecycle: stores the token set on disk, keeps a valid access token
+ * available (refresh with rotation, single-flighted), and revokes on logout.
+ * The OAuth protocol itself is delegated to the TokenProvider (openid-client);
+ * this class owns persistence and freshness, which are the app's concerns.
  */
-import type { AppConfig } from '../config';
-import { redirectUri } from '../config';
 import type { CredentialStore, StoredTokens } from '../store/credentials';
-import type { Discovery } from './discovery';
+import type { RawTokens, TokenProvider } from './provider';
 
 /** Refresh this many ms before the access token's absolute expiry. */
 const EXPIRY_SKEW_MS = 30_000;
+/** Fallback lifetime if the server omits expires_in. */
+const DEFAULT_EXPIRES_IN = 3600;
 
 export class ReauthRequiredError extends Error {
   constructor(message = 'reauthentication required') {
@@ -22,108 +18,83 @@ export class ReauthRequiredError extends Error {
   }
 }
 
-interface TokenResponse {
-  access_token: string;
-  token_type: string;
-  expires_in: number;
-  scope?: string;
-  refresh_token?: string;
-  id_token?: string;
+/** Extract the OAuth error code from an openid-client error, if any. */
+export function oauthErrorCode(err: unknown): string | undefined {
+  if (err && typeof err === 'object' && 'error' in err) {
+    const code = (err as { error?: unknown }).error;
+    if (typeof code === 'string') return code;
+  }
+  return undefined;
 }
 
 export interface TokenDeps {
-  config: AppConfig;
   store: CredentialStore;
-  discovery: Discovery;
-  fetchImpl?: typeof fetch;
+  provider: TokenProvider;
   now?: () => number;
 }
 
 export class TokenManager {
-  private readonly config: AppConfig;
   private readonly store: CredentialStore;
-  private readonly discovery: Discovery;
-  private readonly fetchImpl: typeof fetch;
+  private readonly provider: TokenProvider;
   private readonly now: () => number;
   private refreshInFlight: Promise<string> | null = null;
 
   constructor(deps: TokenDeps) {
-    this.config = deps.config;
     this.store = deps.store;
-    this.discovery = deps.discovery;
-    this.fetchImpl = deps.fetchImpl ?? fetch;
+    this.provider = deps.provider;
     this.now = deps.now ?? Date.now;
   }
 
-  private toStored(res: TokenResponse, previousRefresh?: string): StoredTokens {
+  private toStored(raw: RawTokens, previousRefresh?: string): StoredTokens {
     return {
-      access_token: res.access_token,
-      // Rotation may omit a new refresh token; fall back to the previous one.
-      refresh_token: res.refresh_token ?? previousRefresh ?? '',
-      expires_at: this.now() + res.expires_in * 1000,
-      scope: res.scope ?? '',
+      access_token: raw.access_token,
+      refresh_token: raw.refresh_token ?? previousRefresh ?? '',
+      expires_at: this.now() + (raw.expires_in ?? DEFAULT_EXPIRES_IN) * 1000,
+      scope: raw.scope ?? '',
     };
   }
 
-  /** Exchange an authorization code for tokens and persist them. */
+  /** Exchange the callback for tokens and persist them. */
   async exchangeCode(
-    code: string,
-    verifier: string,
-    clientId: string,
+    callbackUrl: string,
+    checks: { verifier: string; state: string },
   ): Promise<StoredTokens> {
-    const res = await this.post({
-      grant_type: 'authorization_code',
-      client_id: clientId,
-      code,
-      code_verifier: verifier,
-      redirect_uri: redirectUri(this.config),
-    });
-    if ('error' in res) {
-      throw new Error(`token exchange failed: ${res.error}`);
-    }
-    const tokens = this.toStored(res);
+    const raw = await this.provider.exchange(callbackUrl, checks);
+    const tokens = this.toStored(raw);
     await this.store.saveTokens(tokens);
     return tokens;
   }
 
-  /**
-   * Return a valid access token, refreshing (once, single-flighted) if the
-   * current one is expired. Throws ReauthRequiredError when there is no usable
-   * refresh path.
-   */
-  async getFreshAccessToken(clientId: string): Promise<string> {
+  /** Return a valid access token, refreshing once (single-flighted) if expired. */
+  async getFreshAccessToken(): Promise<string> {
     const creds = await this.store.load();
     if (!creds.tokens?.access_token) throw new ReauthRequiredError();
     if (this.now() < creds.tokens.expires_at - EXPIRY_SKEW_MS) {
       return creds.tokens.access_token;
     }
-    return this.refresh(clientId);
+    return this.refresh();
   }
 
   /** Single-flight refresh: concurrent callers share one in-flight request. */
-  refresh(clientId: string): Promise<string> {
+  refresh(): Promise<string> {
     if (this.refreshInFlight) return this.refreshInFlight;
-    this.refreshInFlight = this.doRefresh(clientId).finally(() => {
+    this.refreshInFlight = this.doRefresh().finally(() => {
       this.refreshInFlight = null;
     });
     return this.refreshInFlight;
   }
 
-  private async doRefresh(clientId: string): Promise<string> {
-    // Single lock for the whole read-modify-write; uses non-locking store
-    // primitives inside to avoid a nested-lock deadlock.
+  private async doRefresh(): Promise<string> {
     return this.store.withLock(async () => {
       const creds = await this.store.load();
       const refreshToken = creds.tokens?.refresh_token;
       if (!refreshToken) throw new ReauthRequiredError();
 
-      const res = await this.post({
-        grant_type: 'refresh_token',
-        client_id: clientId,
-        refresh_token: refreshToken,
-      });
-      if ('error' in res) {
-        if (res.error === 'invalid_grant') {
+      let raw: RawTokens;
+      try {
+        raw = await this.provider.refresh(refreshToken);
+      } catch (err) {
+        if (oauthErrorCode(err) === 'invalid_grant') {
           // Replay/expiry/revocation: drop tokens and force re-auth.
           await this.store.writeUnlocked({
             client_id: creds.client_id,
@@ -131,48 +102,20 @@ export class TokenManager {
           });
           throw new ReauthRequiredError('refresh token rejected');
         }
-        throw new Error(`token refresh failed: ${res.error}`);
+        throw err;
       }
-      const rotated = this.toStored(res, refreshToken);
+      const rotated = this.toStored(raw, refreshToken);
       await this.store.writeUnlocked({ ...creds, tokens: rotated });
       return rotated.access_token;
     });
   }
 
-  /** Revoke the refresh token at the AS (RFC 7009). Best-effort. */
-  async revoke(clientId: string): Promise<void> {
-    const creds = await this.store.load();
-    const refreshToken = creds.tokens?.refresh_token;
+  /** Revoke the refresh token at the AS (best-effort). */
+  async revoke(): Promise<void> {
+    const refreshToken = (await this.store.load()).tokens?.refresh_token;
     if (!refreshToken) return;
-    const { revocation_endpoint } = await this.discovery.get();
-    await this.fetchImpl(revocation_endpoint, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        token: refreshToken,
-        client_id: clientId,
-        token_type_hint: 'refresh_token',
-      }),
-    }).catch(() => {
-      /* revocation is best-effort; local clear still happens */
+    await this.provider.revoke(refreshToken).catch(() => {
+      /* best-effort; local clear still happens */
     });
-  }
-
-  private async post(
-    body: Record<string, string>,
-  ): Promise<TokenResponse | { error: string }> {
-    const { token_endpoint } = await this.discovery.get();
-    const res = await this.fetchImpl(token_endpoint, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const json = (await res.json().catch(() => ({}))) as
-      | TokenResponse
-      | { error?: string };
-    if (!res.ok) {
-      return { error: (json as { error?: string }).error ?? `http_${res.status}` };
-    }
-    return json as TokenResponse;
   }
 }

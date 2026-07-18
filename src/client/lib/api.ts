@@ -40,7 +40,7 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   );
 }
 
-/** Proxied Xano GET (forwarded by the BFF with the access token attached). */
-export function xanoGet<T>(path: string): Promise<T> {
-  return apiGet<T>(`/api/xano/${path.replace(/^\/+/, '')}`);
+/** Proxied instance meta-API GET (forwarded by the BFF with the token attached). */
+export function instanceGet<T>(path: string): Promise<T> {
+  return apiGet<T>(`/api/instance/${path.replace(/^\/+/, '')}`);
 }

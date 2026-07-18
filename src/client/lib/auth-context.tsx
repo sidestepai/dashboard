@@ -20,16 +20,28 @@ export interface User {
   email?: string;
 }
 
+/** The instance/workspace the token is scoped to (from the access token). */
+export interface Connection {
+  instanceOrigin: string | null;
+  instanceId: number | null;
+  workspaceId: number | null;
+  workspaceGuid: string | null;
+  role: string | null;
+  sub: string | null;
+}
+
 type Status = 'loading' | 'authenticated' | 'anonymous';
 
 interface SessionResponse {
   authenticated: boolean;
-  user?: User;
+  user?: User | null;
+  connection?: Connection | null;
 }
 
 interface AuthState {
   status: Status;
   user: User | null;
+  connection: Connection | null;
   signIn: () => void;
   signOut: () => Promise<void>;
   /** Mark the session dead locally (e.g. after a reauth_required response). */
@@ -41,19 +53,23 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('loading');
   const [user, setUser] = useState<User | null>(null);
+  const [connection, setConnection] = useState<Connection | null>(null);
 
   const refresh = useCallback(async () => {
     try {
       const session = await apiGet<SessionResponse>('/api/session');
       if (session.authenticated) {
         setUser(session.user ?? null);
+        setConnection(session.connection ?? null);
         setStatus('authenticated');
       } else {
         setUser(null);
+        setConnection(null);
         setStatus('anonymous');
       }
     } catch {
       setUser(null);
+      setConnection(null);
       setStatus('anonymous');
     }
   }, []);
@@ -70,17 +86,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await apiPost('/oauth/logout').catch(() => {});
     setUser(null);
+    setConnection(null);
     setStatus('anonymous');
   }, []);
 
   const setUnauthenticated = useCallback(() => {
     setUser(null);
+    setConnection(null);
     setStatus('anonymous');
   }, []);
 
   const value = useMemo<AuthState>(
-    () => ({ status, user, signIn, signOut, setUnauthenticated }),
-    [status, user, signIn, signOut, setUnauthenticated],
+    () => ({ status, user, connection, signIn, signOut, setUnauthenticated }),
+    [status, user, connection, signIn, signOut, setUnauthenticated],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
