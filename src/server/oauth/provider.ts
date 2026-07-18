@@ -10,7 +10,7 @@ import * as client from 'openid-client';
 import type { AppConfig } from '../config';
 import { redirectUri } from '../config';
 import type { CredentialStore } from '../store/credentials';
-import { DEFAULT_SCOPE_STRING } from './scopes';
+import { DEFAULT_SCOPE_STRING, DEFAULT_SCOPES } from './scopes';
 
 export const SOFTWARE_ID = 'xanots-dashboard';
 
@@ -38,6 +38,7 @@ export class OpenIdProvider implements TokenProvider {
   constructor(
     private readonly appConfig: AppConfig,
     private readonly store: CredentialStore,
+    private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
   private async build(): Promise<client.Configuration> {
@@ -47,34 +48,50 @@ export class OpenIdProvider implements TokenProvider {
       ? { execute: [client.allowInsecureRequests] }
       : undefined;
 
-    const stored = await this.store.load();
-    if (stored.client_id) {
-      return client.discovery(
-        server,
-        stored.client_id,
-        { token_endpoint_auth_method: 'none' },
-        client.None(),
-        options,
-      );
+    let clientId = (await this.store.load()).client_id;
+    if (!clientId) {
+      clientId = await this.register(server);
+      await this.store.saveClient(clientId, SOFTWARE_ID);
     }
-
-    // First run: dynamic client registration.
-    const config = await client.dynamicClientRegistration(
+    return client.discovery(
       server,
-      {
+      clientId,
+      { token_endpoint_auth_method: 'none' },
+      client.None(),
+      options,
+    );
+  }
+
+  /**
+   * Dynamic Client Registration done directly (not via openid-client): Xano's
+   * register endpoint returns 200, but openid-client requires RFC 7591's 201,
+   * and Xano reads a `scopes` array rather than the `scope` string. A plain
+   * POST is both compatible and lets us declare our scopes correctly.
+   */
+  private async register(server: URL): Promise<string> {
+    const meta = await this.fetchImpl(
+      `${server.origin}/.well-known/oauth-authorization-server`,
+    );
+    if (!meta.ok) throw new Error(`discovery failed (${meta.status})`);
+    const registrationEndpoint = (await meta.json()).registration_endpoint as string;
+
+    const res = await this.fetchImpl(registrationEndpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
         client_name: 'xanots dashboard',
         redirect_uris: [redirectUri(this.appConfig)],
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
-        scope: DEFAULT_SCOPE_STRING,
+        scopes: DEFAULT_SCOPES,
         token_endpoint_auth_method: 'none',
         software_id: SOFTWARE_ID,
-      },
-      client.None(),
-      options,
-    );
-    await this.store.saveClient(config.clientMetadata().client_id, SOFTWARE_ID);
-    return config;
+      }),
+    });
+    if (!res.ok) throw new Error(`client registration failed (${res.status})`);
+    const data = (await res.json()) as { client_id?: string };
+    if (!data.client_id) throw new Error('registration response missing client_id');
+    return data.client_id;
   }
 
   private config(): Promise<client.Configuration> {
