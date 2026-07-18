@@ -1,14 +1,45 @@
-# sidestep dashboard
+# SideStep Dashboard
 
-A local-first, developer-oriented dashboard for [Xano](https://www.xano.com).
-It runs entirely on your machine: a small Node **backend-for-frontend (BFF)**
-paired with a React + Vite + Tailwind UI. You sign in through Xano's hosted
-OAuth 2.1 + PKCE flow (via [`openid-client`](https://github.com/panva/node-openid-client));
-the BFF holds your tokens on local disk and proxies authenticated calls to your
-Xano instance, so no token ever reaches the browser.
+**Your [Xano](https://www.xano.com) workspace, on your machine.** A fast,
+local-first dashboard for browsing what's in your workspace, working with your
+database data, and seeing what your backend is doing — without leaving your
+laptop or handing your tokens to anyone.
 
-This is the first slice: **sign in with Xano** and an **authenticated shell**
-showing the instance and workspace you selected, plus your identity.
+Built with [SideStep](https://github.com/sidestepai). Runs entirely on
+localhost: a small Node **backend-for-frontend (BFF)** paired with a
+React + Vite + Tailwind UI. You sign in through Xano's own OAuth 2.1 + PKCE
+flow; the BFF holds your tokens on local disk and proxies authenticated calls
+to your instance.
+
+## Why SideStep
+
+- **Local-first.** No cloud middleman, no third-party server. It's your data,
+  your machine, your Xano instance — end to end over loopback.
+- **Secure by default.** Tokens stay in the BFF, never in the browser. Loopback
+  binding, DNS-rebind guard, CSRF protection, and one-click token revocation on
+  sign-out (details in [Security](#security)).
+- **Zero config to start.** `npm install`, sign in with Xano, and you're in.
+- **Fast.** A Vite SPA over a thin local proxy — no round-trips to a hosted
+  console.
+
+## Features
+
+**Live today**
+
+- **Sign in with Xano** — hosted OAuth 2.1 + PKCE, pick your instance and
+  workspace at consent.
+- **Connection overview** — see the instance, workspace, role, and identity
+  you're connected as, straight from your token claims.
+
+**On the roadmap**
+
+- **Object browser** — explore the tables, APIs, functions, and other objects
+  in your workspace.
+- **Database data management** — view, filter, and edit table records.
+- **Request history** — see recent requests to your backend and what happened.
+
+> The proxy seam (`/api/instance/*` → your instance's `api:meta/*`) is already
+> in place, so these panels plug straight into live workspace data as they land.
 
 ## Quickstart
 
@@ -57,7 +88,7 @@ The connected instance/workspace comes from the token's own claims (`aud`,
 `xano:instance_id`, `xano:workspace_id`, `xano:role`); your name/email comes from
 the instance's `api:meta/auth/me`.
 
-## Security notes
+## Security
 
 - **Tokens live on disk**, by default at `~/.sidestep/credentials.json` (dir
   `0700`, file `0600`, atomic writes, cross-process locking). The **refresh
@@ -80,8 +111,9 @@ npm run typecheck
 npm run build
 ```
 
-## Scope
+## Status
 
-First slice only. Not included yet: signup (hosted by Xano, never
-reimplemented), multi-user operation, and feature-specific instance panels (the
-proxy at `/api/instance/*` → `api:meta/*` is the seam for those).
+Early and moving fast. Signup stays hosted by Xano (never reimplemented here),
+and the dashboard is single-user for now. The object browser, data management,
+and request-history panels described above are next up — the `/api/instance/*` →
+`api:meta/*` proxy is the seam they build on.

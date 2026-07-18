@@ -1,9 +1,12 @@
 {
   "name": "@sidestep/dashboard",
   "version": "0.1.0",
-  "private": true,
+  "license": "MIT",
   "type": "module",
-  "description": "Local-first developer dashboard for Xano — OAuth 2.1 + PKCE via a Node BFF and a React/Vite/Tailwind UI.",
+  "publishConfig": {
+    "access": "public"
+  },
+  "description": "SideStep — a fast, local-first dashboard for your Xano workspace. OAuth 2.1 + PKCE via a Node BFF and a React/Vite/Tailwind UI.",
   "scripts": {
     "dev": "concurrently -k -n vite,bff -c cyan,magenta \"vite\" \"tsx watch src/server/index.ts\"",
     "build": "vite build",
