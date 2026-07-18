@@ -69,6 +69,9 @@ describe('OAuth flow', () => {
     expect(loc.searchParams.get('redirect_uri')).toBe('http://127.0.0.1:4000/oauth/callback');
     expect(loc.searchParams.get('code_challenge')).toBeTruthy();
     expect(loc.searchParams.get('state')).toBeTruthy();
+    // Master audience: resource must be the issuer so the token is accepted by
+    // /api:master/* (not minted for an instance).
+    expect(loc.searchParams.get('resource')).toBe('https://app.xano.com');
   });
 
   it('exchanges the code on callback and sets a hardened session cookie', async () => {

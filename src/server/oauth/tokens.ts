@@ -70,6 +70,7 @@ export class TokenManager {
     code: string,
     verifier: string,
     clientId: string,
+    resource?: string,
   ): Promise<StoredTokens> {
     const res = await this.post({
       grant_type: 'authorization_code',
@@ -77,6 +78,7 @@ export class TokenManager {
       code,
       code_verifier: verifier,
       redirect_uri: redirectUri(this.config),
+      ...(resource ? { resource } : {}),
     });
     if ('error' in res) {
       throw new Error(`token exchange failed: ${res.error}`);
@@ -117,10 +119,14 @@ export class TokenManager {
       const refreshToken = creds.tokens?.refresh_token;
       if (!refreshToken) throw new ReauthRequiredError();
 
+      // Re-assert the master audience so the rotated token stays valid for
+      // /api:master/* (same resource the code was granted for).
+      const { issuer } = await this.discovery.get();
       const res = await this.post({
         grant_type: 'refresh_token',
         client_id: clientId,
         refresh_token: refreshToken,
+        ...(issuer ? { resource: issuer } : {}),
       });
       if ('error' in res) {
         if (res.error === 'invalid_grant') {

@@ -21,7 +21,10 @@ import { DEFAULT_SCOPE_STRING } from './scopes';
 import type { UserInfo } from '../session/session';
 
 const DEFAULT_SCOPE = DEFAULT_SCOPE_STRING;
-const DEFAULT_RESOURCE = process.env.XANO_OAUTH_RESOURCE ?? '';
+// Optional explicit override; otherwise the resource defaults to the issuer
+// (the master API audience) so tokens are minted for the master, not an
+// instance. Without a master-audience token, /api:master/* rejects it.
+const RESOURCE_OVERRIDE = process.env.XANO_OAUTH_RESOURCE ?? '';
 
 /** Where to send the browser after a successful login. */
 function spaHome(config: AppConfig): string {
@@ -36,7 +39,7 @@ function loginError(config: AppConfig, code: string): string {
 function buildAuthorizeUrl(
   config: AppConfig,
   authorizationEndpoint: string,
-  params: { clientId: string; challenge: string; state: string },
+  params: { clientId: string; challenge: string; state: string; resource: string },
 ): string {
   const qs = new URLSearchParams({
     client_id: params.clientId,
@@ -47,7 +50,7 @@ function buildAuthorizeUrl(
     state: params.state,
   });
   if (DEFAULT_SCOPE) qs.set('scope', DEFAULT_SCOPE);
-  if (DEFAULT_RESOURCE) qs.set('resource', DEFAULT_RESOURCE);
+  if (params.resource) qs.set('resource', params.resource);
   return `${authorizationEndpoint}?${qs.toString()}`;
 }
 
@@ -76,12 +79,18 @@ export function registerOAuthRoutes(app: Express, deps: AppDeps): void {
         discovery: deps.discovery,
         fetchImpl: deps.fetchImpl,
       });
-      const { authorization_endpoint } = await deps.discovery.get();
+      const meta = await deps.discovery.get();
+      const resource = RESOURCE_OVERRIDE || meta.issuer;
       const verifier = randomBase64Url(64);
       const challenge = await s256Challenge(verifier);
       const state = deps.pending.create(verifier);
       res.redirect(
-        buildAuthorizeUrl(deps.config, authorization_endpoint, { clientId, challenge, state }),
+        buildAuthorizeUrl(deps.config, meta.authorization_endpoint, {
+          clientId,
+          challenge,
+          state,
+          resource,
+        }),
       );
     } catch {
       res.redirect(loginError(deps.config, 'registration_failed'));
@@ -110,8 +119,9 @@ export function registerOAuthRoutes(app: Express, deps: AppDeps): void {
       return;
     }
 
+    const resource = RESOURCE_OVERRIDE || (await deps.discovery.get()).issuer;
     try {
-      await deps.tokens.exchangeCode(code, verifier, clientId);
+      await deps.tokens.exchangeCode(code, verifier, clientId, resource);
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
       // A revoked/expired dynamic client can't be salvaged mid-flight (the code
