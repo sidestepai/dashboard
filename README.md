@@ -1,4 +1,4 @@
-# xanots dashboard
+# sidestep dashboard
 
 A local-first, developer-oriented dashboard for [Xano](https://www.xano.com).
 It runs entirely on your machine: a small Node **backend-for-frontend (BFF)**
@@ -36,8 +36,8 @@ Set via environment (see [.env.example](.env.example)):
 | --- | --- | --- |
 | `XANO_MASTER_URL` | `https://app.xano.com` | Base origin of the Xano OAuth server. Its `/.well-known/oauth-authorization-server` document is fetched for the real endpoints. Point at production or a local dev instance. |
 | `APP_PORT` | `4000` | Fixed BFF port. The OAuth `redirect_uri` is registered as `http://127.0.0.1:${APP_PORT}/oauth/callback`, so **changing this forces a re-registration** on next launch. |
-| `XANOTS_STORE_MODE` | `file` | Credential storage backend. |
-| `XANOTS_SESSION_SECRET` | random per-process | Secret used to sign the local session cookie. Set it to keep sessions across BFF restarts. |
+| `SIDESTEP_STORE_MODE` | `file` | Credential storage backend. |
+| `SIDESTEP_SESSION_SECRET` | random per-process | Secret used to sign the local session cookie. Set it to keep sessions across BFF restarts. |
 | `XANO_OAUTH_SCOPE` | `offline_access workspace:read` | Scopes requested (and registered) for the connection. |
 
 ## How auth works
@@ -59,7 +59,7 @@ the instance's `api:meta/auth/me`.
 
 ## Security notes
 
-- **Tokens live on disk**, by default at `~/.xanots/credentials.json` (dir
+- **Tokens live on disk**, by default at `~/.sidestep/credentials.json` (dir
   `0700`, file `0600`, atomic writes, cross-process locking). The **refresh
   token is long-lived** — treat this file as a sensitive credential (it can be
   read by any process running as you and ends up in home-dir backups). An

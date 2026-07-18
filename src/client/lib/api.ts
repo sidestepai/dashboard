@@ -5,7 +5,7 @@
  */
 
 /** Custom header the BFF requires on state-changing routes (CSRF defense). */
-const CSRF_HEADERS = { 'x-xanots': '1' } as const;
+const CSRF_HEADERS = { 'x-sidestep': '1' } as const;
 
 /** Thrown when the BFF signals the session is dead and re-auth is needed. */
 export class ReauthError extends Error {

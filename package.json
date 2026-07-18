@@ -1,5 +1,5 @@
 {
-  "name": "xanots-dashboard",
+  "name": "@sidestep/dashboard",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -13,6 +13,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@sidestep/core": "^1.0.0",
     "cookie": "^1.0.2",
     "express": "^4.21.2",
     "openid-client": "^6.8.4",

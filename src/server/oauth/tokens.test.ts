@@ -42,7 +42,7 @@ describe('TokenManager', () => {
   const manager = () => new TokenManager({ store, provider, now: () => clock });
 
   beforeEach(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xanots-tok-'));
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sidestep-tok-'));
     store = new FileCredentialStore(dir);
     provider = new FakeProvider();
     clock = 1_000_000;

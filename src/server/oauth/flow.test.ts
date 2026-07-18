@@ -68,7 +68,7 @@ describe('OAuth flow', () => {
   const config = loadConfig({
     XANO_MASTER_URL: 'https://app.dev.xano.com',
     APP_PORT: '4000',
-    XANOTS_SESSION_SECRET: 'test-secret',
+    SIDESTEP_SESSION_SECRET: 'test-secret',
   });
 
   const app = () => {
@@ -77,9 +77,9 @@ describe('OAuth flow', () => {
   };
 
   beforeEach(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xanots-flow-'));
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sidestep-flow-'));
     store = new FileCredentialStore(dir);
-    await store.saveClient('c1', 'xanots-dashboard');
+    await store.saveClient('c1', 'sidestep-dashboard');
   });
 
   afterEach(async () => {
@@ -103,7 +103,7 @@ describe('OAuth flow', () => {
       .set('Host', HOST);
     expect(cb.status).toBe(302);
     const setCookie = cb.headers['set-cookie'][0];
-    expect(setCookie).toMatch(/xanots_session=/);
+    expect(setCookie).toMatch(/sidestep_session=/);
     expect(setCookie).toMatch(/HttpOnly/i);
     expect((await store.load()).tokens?.access_token).toBeTruthy();
   });
@@ -130,7 +130,7 @@ describe('OAuth flow', () => {
       .post('/oauth/logout')
       .set('Host', HOST)
       .set('Cookie', cookie)
-      .set('x-xanots', '1');
+      .set('x-sidestep', '1');
     expect(out.status).toBe(200);
     expect((await store.load()).tokens).toBeUndefined();
   });

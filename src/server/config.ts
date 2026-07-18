@@ -55,7 +55,7 @@ function parseStoreMode(raw: string | undefined): StoreMode {
   const value = (raw ?? 'file').trim().toLowerCase();
   if (value !== 'file') {
     throw new ConfigError(
-      `XANOTS_STORE_MODE must be 'file' (got ${JSON.stringify(raw)})`,
+      `SIDESTEP_STORE_MODE must be 'file' (got ${JSON.stringify(raw)})`,
     );
   }
   return 'file';
@@ -65,9 +65,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     xanoMasterUrl: parseUrl(env.XANO_MASTER_URL),
     appPort: parsePort(env.APP_PORT),
-    storeMode: parseStoreMode(env.XANOTS_STORE_MODE),
+    storeMode: parseStoreMode(env.SIDESTEP_STORE_MODE),
     sessionSecret:
-      env.XANOTS_SESSION_SECRET?.trim() ||
+      env.SIDESTEP_SESSION_SECRET?.trim() ||
       // Random fallback: sessions are single-machine and short-lived, so a
       // per-process secret is acceptable (a BFF restart simply forces re-login).
       crypto.randomUUID() + crypto.randomUUID(),

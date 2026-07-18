@@ -8,7 +8,7 @@
  *  - Writes are atomic (temp file in the same dir -> fchmod -> rename) so a
  *    crash never leaves a truncated file.
  *  - Read-modify-write is serialized through an in-process mutex AND a
- *    cross-process advisory lock, so a second `xanots` process can't replay a
+ *    cross-process advisory lock, so a second `sidestep` process can't replay a
  *    rotated refresh token.
  *
  * The `CredentialStore` interface is the seam an OS-keychain backend can drop
@@ -58,7 +58,7 @@ export class FileCredentialStore implements CredentialStore {
   /** In-process mutex chain; complements the cross-process file lock. */
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(baseDir: string = path.join(os.homedir(), '.xanots')) {
+  constructor(baseDir: string = path.join(os.homedir(), '.sidestep')) {
     this.dir = baseDir;
     this.file = path.join(baseDir, 'credentials.json');
     this.lockPath = path.join(baseDir, 'lock');
@@ -93,7 +93,7 @@ export class FileCredentialStore implements CredentialStore {
       // Corrupt file: treat as "no credentials" so the app falls back to
       // re-auth rather than crashing. Do not delete it — leave for inspection.
       // eslint-disable-next-line no-console
-      console.warn(`xanots: ${this.file} is corrupt; treating as signed-out`);
+      console.warn(`sidestep: ${this.file} is corrupt; treating as signed-out`);
       return {};
     }
   }

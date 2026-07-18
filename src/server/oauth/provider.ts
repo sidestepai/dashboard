@@ -12,7 +12,7 @@ import { redirectUri } from '../config';
 import type { CredentialStore } from '../store/credentials';
 import { DEFAULT_SCOPE_STRING, DEFAULT_SCOPES } from './scopes';
 
-export const SOFTWARE_ID = 'xanots-dashboard';
+export const SOFTWARE_ID = 'sidestep-dashboard';
 
 export interface RawTokens {
   access_token: string;
@@ -79,7 +79,7 @@ export class OpenIdProvider implements TokenProvider {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        client_name: 'xanots dashboard',
+        client_name: 'sidestep dashboard',
         redirect_uris: [redirectUri(this.appConfig)],
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
