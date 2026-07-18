@@ -14,7 +14,6 @@ import { Discovery, type AsMetadata } from './discovery';
 import { loadConfig } from '../config';
 
 const META: AsMetadata = {
-  issuer: 'https://app.xano.com',
   authorization_endpoint: 'https://app.xano.com/oauth2/authorize',
   token_endpoint: 'https://app.xano.com/api:master/oauth/token',
   registration_endpoint: 'https://app.xano.com/api:master/oauth/register',

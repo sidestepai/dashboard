@@ -47,7 +47,6 @@ describe('Discovery', () => {
   it('short-circuits when a preset is supplied (no fetch)', async () => {
     const fetchImpl = vi.fn();
     const preset = {
-      issuer: 'https://preset',
       authorization_endpoint: 'https://preset/oauth2/authorize',
       token_endpoint: 'https://preset/token',
       registration_endpoint: 'https://preset/register',

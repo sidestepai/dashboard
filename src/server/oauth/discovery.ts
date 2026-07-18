@@ -9,8 +9,6 @@
 import type { AppConfig } from '../config';
 
 export interface AsMetadata {
-  /** OAuth issuer; also the resource/audience for master-scoped tokens. */
-  issuer: string;
   authorization_endpoint: string;
   token_endpoint: string;
   registration_endpoint: string;
@@ -25,7 +23,6 @@ const WELL_KNOWN = '/.well-known/oauth-authorization-server';
 function fallback(config: AppConfig): AsMetadata {
   const base = config.xanoMasterUrl;
   return {
-    issuer: base,
     authorization_endpoint: `${base}/oauth2/authorize`,
     token_endpoint: `${base}/api:master/oauth/token`,
     registration_endpoint: `${base}/api:master/oauth/register`,
@@ -66,7 +63,6 @@ export class Discovery {
 
 function pickDefined(doc: Partial<AsMetadata>): Partial<AsMetadata> {
   const keys: (keyof AsMetadata)[] = [
-    'issuer',
     'authorization_endpoint',
     'token_endpoint',
     'registration_endpoint',
