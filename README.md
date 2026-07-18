@@ -3,11 +3,12 @@
 A local-first, developer-oriented dashboard for [Xano](https://www.xano.com).
 It runs entirely on your machine: a small Node **backend-for-frontend (BFF)**
 paired with a React + Vite + Tailwind UI. You sign in through Xano's hosted
-OAuth 2.1 + PKCE flow; the BFF holds your tokens on local disk and proxies
-authenticated Xano API calls, so no token ever reaches the browser.
+OAuth 2.1 + PKCE flow (via [`openid-client`](https://github.com/panva/node-openid-client));
+the BFF holds your tokens on local disk and proxies authenticated calls to your
+Xano instance, so no token ever reaches the browser.
 
 This is the first slice: **sign in with Xano** and an **authenticated shell**
-showing your identity and your accessible instances.
+showing the instance and workspace you selected, plus your identity.
 
 ## Quickstart
 
@@ -18,7 +19,7 @@ npm run dev               # Vite on http://127.0.0.1:5173, BFF on http://127.0.0
 ```
 
 Open http://127.0.0.1:5173 and click **Sign in with Xano**. You'll be redirected
-to Xano to authorize this app; on return you land on the dashboard.
+to Xano to sign in and pick an instance; on return you land on the dashboard.
 
 Production single-process mode:
 
@@ -33,24 +34,28 @@ Set via environment (see [.env.example](.env.example)):
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `XANO_MASTER_URL` | `https://app.xano.com` | Base origin of the Xano master OAuth server. Endpoints are built under `${XANO_MASTER_URL}/api:master/…`. Point at production or a local `cloud-master` dev instance. |
+| `XANO_MASTER_URL` | `https://app.xano.com` | Base origin of the Xano OAuth server. Its `/.well-known/oauth-authorization-server` document is fetched for the real endpoints. Point at production or a local dev instance. |
 | `APP_PORT` | `4000` | Fixed BFF port. The OAuth `redirect_uri` is registered as `http://127.0.0.1:${APP_PORT}/oauth/callback`, so **changing this forces a re-registration** on next launch. |
 | `XANOTS_STORE_MODE` | `file` | Credential storage backend. |
 | `XANOTS_SESSION_SECRET` | random per-process | Secret used to sign the local session cookie. Set it to keep sessions across BFF restarts. |
-| `XANO_OAUTH_SCOPE` | _(empty)_ | Optional scope(s) requested at authorize time. |
+| `XANO_OAUTH_SCOPE` | `offline_access workspace:read` | Scopes requested (and registered) for the connection. |
 
 ## How auth works
 
-1. On first sign-in the BFF **self-registers** as a public OAuth client via
-   Dynamic Client Registration (RFC 7591) and stores the minted `client_id`.
+1. On first sign-in the BFF **self-registers** as a public OAuth client
+   (RFC 7591 Dynamic Client Registration) and stores the minted `client_id`.
 2. `GET /oauth/login` builds a PKCE (S256) authorize URL and redirects your
-   browser to Xano's hosted login + consent.
+   browser to Xano's hosted login + consent, where you pick an instance.
 3. Xano redirects back to `http://127.0.0.1:${APP_PORT}/oauth/callback`; the BFF
-   validates `state`, exchanges the code for tokens, stores them, and issues an
-   opaque `__Host-` session cookie.
-4. The SPA calls the BFF; the BFF attaches the access token and proxies to Xano,
-   refreshing (with rotation) as needed. On unrecoverable refresh failure you're
-   prompted to sign in again.
+   exchanges the code for tokens (audience = the selected instance), stores them,
+   and issues an opaque session cookie.
+4. The SPA calls the BFF; the BFF attaches the access token and proxies to the
+   instance's meta API (`<instance-origin>/api:meta/…`), refreshing with rotation
+   as needed. On unrecoverable refresh failure you're prompted to sign in again.
+
+The connected instance/workspace comes from the token's own claims (`aud`,
+`xano:instance_id`, `xano:workspace_id`, `xano:role`); your name/email comes from
+the instance's `api:meta/auth/me`.
 
 ## Security notes
 
@@ -78,6 +83,5 @@ npm run build
 ## Scope
 
 First slice only. Not included yet: signup (hosted by Xano, never
-reimplemented), multi-user operation, instance/workspace-scoped token exchange,
-and feature-specific dashboard panels. See
-[docs/plans/](docs/plans/) for the implementation plan and open questions.
+reimplemented), multi-user operation, and feature-specific instance panels (the
+proxy at `/api/instance/*` → `api:meta/*` is the seam for those).

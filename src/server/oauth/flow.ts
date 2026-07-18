@@ -107,8 +107,6 @@ export function registerOAuthRoutes(app: Express, deps: AppDeps): void {
     try {
       const identity = await resolveIdentity(deps);
       deps.sessions.setProfile(sessionId, identity.user, identity.connection);
-      // eslint-disable-next-line no-console
-      console.log('oauth callback: token exchange + identity OK; session issued');
     } catch (err) {
       // eslint-disable-next-line no-console
       console.warn('oauth callback: identity resolution failed (session still issued):', String(err));
