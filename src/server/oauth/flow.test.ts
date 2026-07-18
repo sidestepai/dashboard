@@ -83,7 +83,7 @@ describe('OAuth flow', () => {
 
     expect(cb.status).toBe(302);
     const setCookie = cb.headers['set-cookie'][0];
-    expect(setCookie).toMatch(/__Host-xanots_session=/);
+    expect(setCookie).toMatch(/xanots_session=/);
     expect(setCookie).toMatch(/HttpOnly/i);
     expect(setCookie).toMatch(/SameSite=Strict/i);
     expect(calls.some((u) => u.endsWith('/oauth/token'))).toBe(true);

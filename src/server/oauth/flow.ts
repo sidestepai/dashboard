@@ -135,8 +135,11 @@ export function registerOAuthRoutes(app: Express, deps: AppDeps): void {
     // Best-effort identity cache; the dashboard can also fetch it via proxy.
     try {
       deps.sessions.setUser(sessionId, await fetchUserInfo(deps, clientId));
-    } catch {
-      /* non-fatal: identity resolves lazily via /api/session */
+      // eslint-disable-next-line no-console
+      console.log('oauth callback: token exchange + userinfo OK; session issued');
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.warn('oauth callback: userinfo failed (session still issued):', String(err));
     }
     deps.sessions.setCookie(res, sessionId);
     res.redirect(spaHome(deps.config));
@@ -155,6 +158,8 @@ export function registerOAuthRoutes(app: Express, deps: AppDeps): void {
   app.get('/api/session', async (req: Request, res: Response) => {
     const session = deps.sessions.fromRequest(req);
     if (!session) {
+      // eslint-disable-next-line no-console
+      console.log('/api/session: no valid session cookie present');
       res.json({ authenticated: false });
       return;
     }
@@ -162,17 +167,31 @@ export function registerOAuthRoutes(app: Express, deps: AppDeps): void {
       res.json({ authenticated: true, user: session.data.user });
       return;
     }
-    // Resolve identity lazily; a failed refresh means the session is dead.
+    // Resolve identity lazily. Only a genuine re-auth condition (missing client
+    // or a rejected refresh) marks the session dead — a transient userinfo
+    // failure must NOT log the user out; they still hold valid tokens.
     const clientId = (await deps.store.load()).client_id;
-    try {
-      if (!clientId) throw new ReauthRequiredError();
-      const user = await fetchUserInfo(deps, clientId);
-      deps.sessions.setUser(session.id, user);
-      res.json({ authenticated: true, user });
-    } catch {
+    if (!clientId) {
       deps.sessions.destroy(session.id);
       deps.sessions.clearCookie(res);
       res.json({ authenticated: false });
+      return;
+    }
+    try {
+      const user = await fetchUserInfo(deps, clientId);
+      deps.sessions.setUser(session.id, user);
+      res.json({ authenticated: true, user });
+    } catch (err) {
+      if (err instanceof ReauthRequiredError) {
+        deps.sessions.destroy(session.id);
+        deps.sessions.clearCookie(res);
+        res.json({ authenticated: false });
+        return;
+      }
+      // Authenticated, but identity couldn't be fetched right now.
+      // eslint-disable-next-line no-console
+      console.warn('/api/session: userinfo failed but session is valid:', String(err));
+      res.json({ authenticated: true, user: null });
     }
   });
 }

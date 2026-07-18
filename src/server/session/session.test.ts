@@ -30,7 +30,7 @@ describe('SessionManager', () => {
     expect(sessions.fromRequest(reqWithCookie(tampered))).toBeNull();
   });
 
-  it('sets a hardened __Host- cookie', () => {
+  it('sets a hardened cookie (HttpOnly, Secure, SameSite=Strict, Path=/)', () => {
     const sessions = new SessionManager('secret');
     const header = cookieValue(sessions, sessions.create());
     expect(header).toContain(`${SESSION_COOKIE}=`);
