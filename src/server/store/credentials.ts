@@ -38,6 +38,8 @@ export interface CredentialStore {
   load(): Promise<Credentials>;
   saveClient(client_id: string, software_id: string): Promise<void>;
   saveTokens(tokens: StoredTokens): Promise<void>;
+  /** Remove the stored client registration (e.g. after `invalid_client`). */
+  clearClient(): Promise<void>;
   clear(): Promise<void>;
   /** Serialize a read-modify-write cycle across processes and callers. */
   withLock<T>(fn: () => Promise<T>): Promise<T>;
@@ -124,6 +126,17 @@ export class FileCredentialStore implements CredentialStore {
 
   async saveTokens(tokens: StoredTokens): Promise<void> {
     await this.withLock(() => this.merge({ tokens }));
+  }
+
+  async clearClient(): Promise<void> {
+    await this.withLock(async () => {
+      const current = await this.load();
+      await this.writeAtomic({
+        software_id: current.software_id,
+        tokens: current.tokens,
+        updated_at: new Date().toISOString(),
+      });
+    });
   }
 
   async clear(): Promise<void> {
