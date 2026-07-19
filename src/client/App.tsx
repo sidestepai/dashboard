@@ -1,34 +1,47 @@
 /**
  * Root component: wraps the app in the auth provider and routes on auth state.
- * A single index route gates between the login page and the dashboard so the
- * OAuth callback (which returns to `/`) and login errors (`/?error=…`) land in
- * the right place.
+ * Anonymous users always land on the login page; the OAuth callback (which
+ * returns to `/`) and login errors (`/?error=…`) resolve there too. Once
+ * authenticated, the shell hosts a nested route table for the object browser.
  */
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth-context';
 import { Loading } from './components/Loading';
 import { AppShell } from './components/AppShell';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { ApisPage } from './pages/ApisPage';
+import { ApiDetailPage } from './pages/ApiDetailPage';
+import { TablesPage } from './pages/TablesPage';
+import { TableDetailPage } from './pages/TableDetailPage';
+
+function AuthenticatedApp() {
+  return (
+    <AppShell>
+      <Routes>
+        <Route path="/" element={<DashboardPage />} />
+        <Route path="/apis" element={<ApisPage />} />
+        <Route path="/apis/:groupId/:apiId" element={<ApiDetailPage />} />
+        <Route path="/tables" element={<TablesPage />} />
+        <Route path="/tables/:tableId" element={<TableDetailPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </AppShell>
+  );
+}
 
 function Gate() {
   const { status } = useAuth();
   if (status === 'loading') return <Loading label="Checking session…" />;
   if (status === 'anonymous') return <LoginPage />;
-  return (
-    <AppShell>
-      <DashboardPage />
-    </AppShell>
-  );
+  return <AuthenticatedApp />;
 }
 
 export function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Routes>
-          <Route path="*" element={<Gate />} />
-        </Routes>
+        <Gate />
       </BrowserRouter>
     </AuthProvider>
   );

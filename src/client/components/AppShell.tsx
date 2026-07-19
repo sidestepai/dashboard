@@ -1,10 +1,12 @@
 /**
  * Authenticated layout: a header with the wordmark, the signed-in identity, and
- * a sign-out action, wrapping the page content.
+ * a sign-out action, above a body that pairs the primary sidebar with the
+ * routed page content.
  */
 import type { ReactNode } from 'react';
 import { useAuth } from '../lib/auth-context';
 import { Wordmark } from './Wordmark';
+import { Sidebar } from './Sidebar';
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, signOut } = useAuth();
@@ -27,7 +29,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
       </header>
-      <main className="flex-1 overflow-auto px-6 py-8">{children}</main>
+      <div className="flex flex-1 overflow-hidden">
+        <Sidebar />
+        <main className="flex-1 overflow-auto px-6 py-8">{children}</main>
+      </div>
     </div>
   );
 }
