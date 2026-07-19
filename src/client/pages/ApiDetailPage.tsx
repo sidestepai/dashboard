@@ -90,7 +90,7 @@ export function ApiDetailPage() {
   const resolveAuthTable = useAuthTableName(workspaceId);
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <Link to="/apis" className="mb-4 inline-block text-sm text-accent hover:underline">
         ← APIs
       </Link>

@@ -50,7 +50,7 @@ export function OverviewPage() {
     error ? '—' : loading ? '…' : String(n);
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <div className="mb-6">
         <h1 className="text-xl font-semibold text-slate-100">
           Overview{user?.name ? `, ${user.name}` : ''}

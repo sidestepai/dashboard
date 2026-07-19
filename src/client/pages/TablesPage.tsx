@@ -16,7 +16,7 @@ export function TablesPage() {
   const query = useTables(workspaceId, page);
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <h1 className="mb-6 text-xl font-semibold text-slate-100">Tables</h1>
       <AsyncSection
         query={query}

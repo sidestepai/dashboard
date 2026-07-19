@@ -124,7 +124,7 @@ export function TableDetailPage() {
   useEffect(() => setTab('schema'), [tId]);
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <Link to="/tables" className="mb-4 inline-block text-sm text-accent hover:underline">
         ← Tables
       </Link>

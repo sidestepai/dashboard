@@ -96,7 +96,7 @@ export function ApisPage() {
   const resolveAuthTable = useAuthTableName(workspaceId);
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <h1 className="mb-6 text-xl font-semibold text-slate-100">APIs</h1>
       <AsyncSection
         query={groups}
