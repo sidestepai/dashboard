@@ -3,6 +3,7 @@
  * description, authentication state, declared inputs, and cache settings.
  * Inspect-only: no mutation controls (sidestep code is the source of truth).
  */
+import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useApiDetail } from '../lib/meta/use-api-detail';
 import { useAuthTableName } from '../lib/meta/use-auth-table-names';
@@ -13,7 +14,7 @@ import { VerbChip } from '../components/VerbChip';
 import { EmptyState } from '../components/EmptyState';
 import { AsyncSection } from '../components/AsyncSection';
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mb-6">
       <h2 className="mb-2 text-xs uppercase tracking-wide text-slate-500">{title}</h2>
@@ -83,8 +84,8 @@ function ApiDetail({ api, tableName }: { api: Api; tableName: string | null }) {
 export function ApiDetailPage() {
   const { groupId, apiId } = useParams();
   const workspaceId = useWorkspaceId();
-  const gId = groupId ? Number(groupId) : null;
-  const aId = apiId ? Number(apiId) : null;
+  const gId = groupId && Number.isFinite(Number(groupId)) ? Number(groupId) : null;
+  const aId = apiId && Number.isFinite(Number(apiId)) ? Number(apiId) : null;
   const query = useApiDetail(workspaceId, gId, aId);
   const resolveAuthTable = useAuthTableName(workspaceId);
 

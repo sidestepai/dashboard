@@ -8,7 +8,9 @@ import { useTables } from './use-tables';
 import { authTableId, type ApiAuth } from './types';
 
 export function useAuthTableName(workspaceId: number | null): (auth?: ApiAuth) => string | null {
-  const tables = useTables(workspaceId);
+  // Pull a wide page so auth-table names still resolve in workspaces with many
+  // tables (the default 50-row page would miss ids on later pages).
+  const tables = useTables(workspaceId, 1, 200);
   return useMemo(() => {
     const names = new Map((tables.data?.items ?? []).map((t) => [t.id, t.name]));
     return (auth?: ApiAuth) => {

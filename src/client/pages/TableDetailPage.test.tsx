@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from '../lib/auth-context';
@@ -89,5 +90,27 @@ describe('TableDetailPage — schema', () => {
     mockRoutes([['/table/999', () => json({ error: 'not found' }, 404)]]);
     renderAt('/tables/999');
     expect(await screen.findByText(/something went wrong/i)).toBeInTheDocument();
+  });
+
+  it('switches to the Content tab and renders paginated rows', async () => {
+    mockRoutes([
+      ['/table/2/content', () =>
+        json({
+          curPage: 1,
+          nextPage: null,
+          prevPage: null,
+          itemsTotal: 1,
+          items: [{ id: 1, name: 'Ada' }],
+        })],
+      ['/table/2', () =>
+        json({ id: 2, name: 'user', schema: [{ name: 'id', type: 'int' }, { name: 'name', type: 'text' }] })],
+    ]);
+    renderAt();
+    await screen.findByRole('heading', { name: 'user', level: 1 });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Content' }));
+    expect(await screen.findByText('Ada')).toBeInTheDocument();
+    // Schema-derived column header is present in the content grid.
+    expect(screen.getByRole('columnheader', { name: 'name' })).toBeInTheDocument();
   });
 });

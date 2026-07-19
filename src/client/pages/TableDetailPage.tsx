@@ -3,7 +3,7 @@
  * rows, wired by U8). Read-only throughout — sidestep code owns the structure.
  */
 import { Link, useParams } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTableDetail } from '../lib/meta/use-table-detail';
 import { useWorkspaceId } from '../lib/meta/use-workspace';
 import type { SchemaColumn, TableDetail, TableIndex } from '../lib/meta/types';
@@ -94,7 +94,7 @@ function TabButton({
 }: {
   active: boolean;
   onClick: () => void;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <button
@@ -115,9 +115,13 @@ function TabButton({
 export function TableDetailPage() {
   const { tableId } = useParams();
   const workspaceId = useWorkspaceId();
-  const tId = tableId ? Number(tableId) : null;
+  const tId = tableId && Number.isFinite(Number(tableId)) ? Number(tableId) : null;
   const [tab, setTab] = useState<Tab>('schema');
   const query = useTableDetail(workspaceId, tId);
+
+  // Reset to the schema tab when navigating between tables so table B doesn't
+  // inherit table A's active tab.
+  useEffect(() => setTab('schema'), [tId]);
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -144,7 +148,12 @@ export function TableDetailPage() {
 
             {tab === 'schema' && <SchemaTab table={table} />}
             {tab === 'content' && tId != null && (
-              <TableContent workspaceId={workspaceId} tableId={tId} schema={table.schema ?? []} />
+              <TableContent
+                key={tId}
+                workspaceId={workspaceId}
+                tableId={tId}
+                schema={table.schema ?? []}
+              />
             )}
           </>
         )}

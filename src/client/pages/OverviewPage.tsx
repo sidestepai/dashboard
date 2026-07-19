@@ -38,6 +38,9 @@ export function OverviewPage() {
 
   const allApis = apiQueries.flatMap((q) => q.data?.items ?? []);
   const apisLoading = groups.isLoading || apiQueries.some((q) => q.isLoading);
+  // A failed groups list OR any failed per-group query means the API/auth counts
+  // are incomplete — show "—" rather than a confident undercount.
+  const apisError = groups.isError || apiQueries.some((q) => q.isError);
   const authedApis = allApis.filter((a) => isAuthenticated(a.auth)).length;
 
   const tableItems = tables.data?.items ?? [];
@@ -60,11 +63,11 @@ export function OverviewPage() {
           label="API groups"
           value={num(groupItems.length, groups.isLoading, groups.isError)}
         />
-        <Stat label="APIs" value={num(allApis.length, apisLoading, groups.isError)} />
+        <Stat label="APIs" value={num(allApis.length, apisLoading, apisError)} />
         <Stat
           label="Authenticated"
-          value={num(authedApis, apisLoading, groups.isError)}
-          hint={!apisLoading && !groups.isError ? `${allApis.length - authedApis} public` : undefined}
+          value={num(authedApis, apisLoading, apisError)}
+          hint={!apisLoading && !apisError ? `${allApis.length - authedApis} public` : undefined}
         />
         <Stat
           label="Tables"

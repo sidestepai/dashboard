@@ -73,4 +73,10 @@ describe('TablesPage', () => {
     renderPage();
     expect(await screen.findByText(/no tables/i)).toBeInTheDocument();
   });
+
+  it('shows a reconnect-oriented error on a 403', async () => {
+    mockTables(() => json({ error: 'forbidden' }, 403));
+    renderPage();
+    expect(await screen.findByText(/access denied/i)).toBeInTheDocument();
+  });
 });

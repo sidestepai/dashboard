@@ -10,16 +10,19 @@ import { useTableContent } from '../lib/meta/use-table-content';
 import { DataTable } from './DataTable';
 import { Pagination } from './Pagination';
 import { AsyncSection } from './AsyncSection';
+import { EmptyState } from './EmptyState';
 
-/** Column order: schema columns first (with `id` ensured), else union of keys. */
+/** Column order: schema columns first (with `id` ensured), else union of keys.
+ * Defensive against a non-array schema or null/non-object rows. */
 export function deriveColumns(schema: SchemaColumn[], rows: TableRow[]): string[] {
-  const names = schema.map((c) => c.name);
+  const names = (Array.isArray(schema) ? schema : []).map((c) => c.name);
+  const objectRows = rows.filter((r): r is TableRow => r != null && typeof r === 'object');
   if (names.length > 0) {
-    const hasId = rows.some((r) => 'id' in r);
+    const hasId = objectRows.some((r) => 'id' in r);
     return hasId && !names.includes('id') ? ['id', ...names] : names;
   }
   const seen = new Set<string>();
-  for (const row of rows) for (const key of Object.keys(row)) seen.add(key);
+  for (const row of objectRows) for (const key of Object.keys(row)) seen.add(key);
   return [...seen];
 }
 
@@ -40,11 +43,17 @@ export function TableContent({
       query={query}
       loadingLabel="Loading rows…"
       emptyMessage="This table has no rows."
-      isEmpty={(data) => data.items.length === 0}
+      // Only a genuinely empty first page is "empty". An empty page reached via
+      // pagination still renders its controls so the user isn't trapped.
+      isEmpty={(data) => data.items.length === 0 && data.prevPage == null}
     >
       {(data) => (
         <>
-          <DataTable columns={deriveColumns(schema, data.items)} rows={data.items} />
+          {data.items.length === 0 ? (
+            <EmptyState message="No rows on this page." />
+          ) : (
+            <DataTable columns={deriveColumns(schema, data.items)} rows={data.items} />
+          )}
           <Pagination
             curPage={data.curPage}
             hasPrev={data.prevPage != null}

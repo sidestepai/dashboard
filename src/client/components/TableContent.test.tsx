@@ -79,7 +79,20 @@ describe('TableContent', () => {
       vi.fn(async () => json({ curPage: 1, nextPage: null, prevPage: null, itemsTotal: 0, items: [] })),
     );
     renderContent();
-    expect(await screen.findByText(/no rows/i)).toBeInTheDocument();
+    expect(await screen.findByText(/this table has no rows/i)).toBeInTheDocument();
+  });
+
+  it('keeps pagination on an empty page reached via navigation (not trapped)', async () => {
+    // Empty page but prevPage is set — the user must still be able to go back.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        json({ curPage: 3, nextPage: null, prevPage: 2, itemsTotal: 40, items: [] }),
+      ),
+    );
+    renderContent();
+    expect(await screen.findByText(/no rows on this page/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeEnabled();
   });
 
   it('shows a reconnect-oriented error on a 403', async () => {

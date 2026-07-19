@@ -89,6 +89,26 @@ describe('OverviewPage', () => {
     });
   });
 
+  it('shows "—" for the API tiles when a per-group API query fails (no silent undercount)', async () => {
+    // Two groups; one group's API list 403s. The APIs/Authenticated tiles must
+    // not report a confident undercount from the surviving group.
+    mockRoutes([
+      ['/apigroup/7/api', () => page([{ id: 1, verb: 'GET', auth: false }])],
+      ['/apigroup/8/api', () => json({ error: 'forbidden' }, 403)],
+      ['/apigroup', () => page([{ id: 7, name: 'a' }, { id: 8, name: 'b' }])],
+      ['/table', () => page([])],
+    ]);
+    renderPage();
+    // Groups + Tables still resolve; APIs/Authenticated show the em dash.
+    await waitFor(() => expect(tileValue('API groups')).toBe('2'));
+    await waitFor(() => {
+      const apisTile = screen.getByText('APIs').closest('div') as HTMLElement;
+      expect(within(apisTile).getByText('—')).toBeInTheDocument();
+      const authTile = screen.getByText('Authenticated').closest('div') as HTMLElement;
+      expect(within(authTile).getByText('—')).toBeInTheDocument();
+    });
+  });
+
   it('degrades a failed table read without blanking the API tiles', async () => {
     mockRoutes([
       ['/apigroup/7/api', () => page([{ id: 1, verb: 'GET', auth: false }])],

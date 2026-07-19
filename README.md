@@ -28,14 +28,22 @@ to your instance.
 
 - **Sign in with Xano** — hosted OAuth 2.1 + PKCE, pick your instance and
   workspace at consent.
-- **Connection overview** — see the instance, workspace, role, and identity
-  you're connected as, straight from your token claims.
+- **Workspace overview** — the connected instance/workspace and identity, plus
+  at-a-glance counts of API groups, APIs (authenticated vs public), and tables.
+- **API browser** — explore API groups and their endpoints, each showing its
+  HTTP verb and authentication state (public, or which auth table guards it);
+  drill into an endpoint for its inputs and cache settings.
+- **Table browser** — browse database tables (auth tables flagged), inspect a
+  table's schema and indexes, and page through its row content — read-only.
+
+All object browsing is **read-only by design**: your SideStep code is the source
+of truth for structure, so the dashboard inspects the workspace but never edits
+its APIs, tables, or schema.
 
 **On the roadmap**
 
-- **Object browser** — explore the tables, APIs, functions, and other objects
-  in your workspace.
-- **Database data management** — view, filter, and edit table records.
+- **Table cell editing** — edit row data in place (the one write path planned;
+  structure stays code-owned).
 - **Request history** — see recent requests to your backend and what happened.
 
 > The proxy seam (`/api/instance/*` → your instance's `api:meta/*`) is already
@@ -114,6 +122,6 @@ npm run build
 ## Status
 
 Early and moving fast. Signup stays hosted by Xano (never reimplemented here),
-and the dashboard is single-user for now. The object browser, data management,
-and request-history panels described above are next up — the `/api/instance/*` →
-`api:meta/*` proxy is the seam they build on.
+and the dashboard is single-user for now. Read-only browsing of APIs, tables, and
+row content is live over the `/api/instance/*` → `api:meta/*` proxy; table cell
+editing and request history are next up.
