@@ -44,3 +44,12 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
 export function instanceGet<T>(path: string): Promise<T> {
   return apiGet<T>(`/api/instance/${path.replace(/^\/+/, '')}`);
 }
+
+/**
+ * Proxied instance meta-API POST. Used for read-only endpoints that take a body
+ * (e.g. `table/{id}/content/search`), forwarded by the BFF with the token and
+ * CSRF header attached.
+ */
+export function instancePost<T>(path: string, body?: unknown): Promise<T> {
+  return apiPost<T>(`/api/instance/${path.replace(/^\/+/, '')}`, body);
+}
