@@ -22,7 +22,7 @@ app.listen(config.appPort, '127.0.0.1', () => {
   const mode = config.isProduction ? 'production' : 'development';
   // eslint-disable-next-line no-console
   console.log(
-    `sidestep BFF (${mode}) listening on http://127.0.0.1:${config.appPort}`,
+    `SideStep BFF (${mode}) listening on http://127.0.0.1:${config.appPort}`,
   );
   // eslint-disable-next-line no-console
   console.log(`Xano master: ${config.xanoMasterUrl}`);

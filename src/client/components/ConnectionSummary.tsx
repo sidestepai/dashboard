@@ -1,7 +1,6 @@
 /**
- * Authenticated dashboard shell. Keeps it simple: shows the instance and
- * workspace the user selected at consent (from the token claims) plus their
- * identity — all delivered by /api/session, so no extra API call is needed yet.
+ * Read-only summary of the connected instance/workspace and signed-in identity,
+ * sourced entirely from the session claims (no extra API call).
  */
 import { useAuth } from '../lib/auth-context';
 
@@ -24,18 +23,10 @@ function Field({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function DashboardPage() {
+export function ConnectionSummary() {
   const { user, connection } = useAuth();
-
   return (
-    <div className="mx-auto max-w-2xl">
-      <div className="mb-6">
-        <h1 className="text-xl font-semibold text-slate-100">
-          Welcome{user?.name ? `, ${user.name}` : ''}
-        </h1>
-        <p className="text-sm text-slate-400">You're connected to a Xano instance.</p>
-      </div>
-
+    <>
       <div className="grid gap-5 rounded-xl border border-slate-800 bg-midnight/40 p-6 sm:grid-cols-2">
         <Field label="Instance" value={hostOf(connection?.instanceOrigin ?? null)} />
         <Field
@@ -56,6 +47,6 @@ export function DashboardPage() {
           Couldn't read the connected instance from your session. Try signing out and back in.
         </p>
       )}
-    </div>
+    </>
   );
 }

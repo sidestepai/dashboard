@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from 'react';
 import { apiGet, apiPost } from './api';
+import { onReauthRequired } from './reauth-bus';
 
 export interface User {
   sub: string | number;
@@ -95,6 +96,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setConnection(null);
     setStatus('anonymous');
   }, []);
+
+  // A dead-session signal from any proxied data call flips state to anonymous.
+  useEffect(() => onReauthRequired(setUnauthenticated), [setUnauthenticated]);
 
   const value = useMemo<AuthState>(
     () => ({ status, user, connection, signIn, signOut, setUnauthenticated }),

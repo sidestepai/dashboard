@@ -1,0 +1,83 @@
+/**
+ * Overview: an at-a-glance summary of the connected workspace — counts of API
+ * groups, endpoints (authenticated vs public), tables, and auth tables — above
+ * the connection identity. Each section degrades independently so one failed
+ * read doesn't blank the page.
+ */
+import { useQueries } from '@tanstack/react-query';
+import { isAuthenticated } from '../lib/meta/types';
+import { useApiGroups } from '../lib/meta/use-api-groups';
+import { apisQueryOptions } from '../lib/meta/use-apis';
+import { useTables } from '../lib/meta/use-tables';
+import { useWorkspaceId } from '../lib/meta/use-workspace';
+import { useAuth } from '../lib/auth-context';
+import { ConnectionSummary } from '../components/ConnectionSummary';
+
+const WIDE = 200;
+
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-xl border border-slate-800 bg-midnight/40 p-5">
+      <span className="text-3xl font-semibold text-slate-100">{value}</span>
+      <span className="text-xs uppercase tracking-wide text-slate-500">{label}</span>
+      {hint && <span className="text-xs text-slate-500">{hint}</span>}
+    </div>
+  );
+}
+
+export function OverviewPage() {
+  const { user } = useAuth();
+  const workspaceId = useWorkspaceId();
+  const groups = useApiGroups(workspaceId, 1, WIDE);
+  const tables = useTables(workspaceId, 1, WIDE);
+
+  const groupItems = groups.data?.items ?? [];
+  const apiQueries = useQueries({
+    queries: groupItems.map((g) => apisQueryOptions(workspaceId, g.id, 1, WIDE)),
+  });
+
+  const allApis = apiQueries.flatMap((q) => q.data?.items ?? []);
+  const apisLoading = groups.isLoading || apiQueries.some((q) => q.isLoading);
+  // A failed groups list OR any failed per-group query means the API/auth counts
+  // are incomplete — show "—" rather than a confident undercount.
+  const apisError = groups.isError || apiQueries.some((q) => q.isError);
+  const authedApis = allApis.filter((a) => isAuthenticated(a.auth)).length;
+
+  const tableItems = tables.data?.items ?? [];
+  const authTables = tableItems.filter((t) => t.auth).length;
+
+  const num = (n: number, loading: boolean, error: boolean): string =>
+    error ? '—' : loading ? '…' : String(n);
+
+  return (
+    <div>
+      <div className="mb-6">
+        <h1 className="text-xl font-semibold text-slate-100">
+          Overview{user?.name ? `, ${user.name}` : ''}
+        </h1>
+        <p className="text-sm text-slate-400">What's in your connected workspace.</p>
+      </div>
+
+      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat
+          label="API groups"
+          value={num(groupItems.length, groups.isLoading, groups.isError)}
+        />
+        <Stat label="APIs" value={num(allApis.length, apisLoading, apisError)} />
+        <Stat
+          label="Authenticated"
+          value={num(authedApis, apisLoading, apisError)}
+          hint={!apisLoading && !apisError ? `${allApis.length - authedApis} public` : undefined}
+        />
+        <Stat
+          label="Tables"
+          value={num(tableItems.length, tables.isLoading, tables.isError)}
+          hint={!tables.isLoading && !tables.isError ? `${authTables} auth` : undefined}
+        />
+      </div>
+
+      <h2 className="mb-3 text-xs uppercase tracking-wide text-slate-500">Connection</h2>
+      <ConnectionSummary />
+    </div>
+  );
+}
