@@ -4,25 +4,29 @@
  * mutates. Auth-table names are resolved by joining API `auth` references against
  * the tables list.
  */
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApiGroups } from '../lib/meta/use-api-groups';
 import { useApis } from '../lib/meta/use-apis';
-import { useTables } from '../lib/meta/use-tables';
+import { useAuthTableName } from '../lib/meta/use-auth-table-names';
 import { useWorkspaceId } from '../lib/meta/use-workspace';
-import { authTableId, type Api, type ApiGroup } from '../lib/meta/types';
+import type { Api, ApiGroup, ApiAuth } from '../lib/meta/types';
 import { AuthBadge } from '../components/AuthBadge';
 import { VerbChip } from '../components/VerbChip';
 import { Pagination } from '../components/Pagination';
-import { Loading } from '../components/Loading';
-import { EmptyState } from '../components/EmptyState';
-import { ErrorState } from '../components/ErrorState';
-import { useState } from 'react';
+import { AsyncSection } from '../components/AsyncSection';
 
-type TableNames = Map<number, string>;
+type ResolveAuthTable = (auth?: ApiAuth) => string | null;
 
-function ApiRow({ api, groupId, tableNames }: { api: Api; groupId: number; tableNames: TableNames }) {
-  const tableId = authTableId(api.auth);
-  const tableName = tableId != null ? (tableNames.get(tableId) ?? null) : null;
+function ApiRow({
+  api,
+  groupId,
+  resolveAuthTable,
+}: {
+  api: Api;
+  groupId: number;
+  resolveAuthTable: ResolveAuthTable;
+}) {
   return (
     <li>
       <Link
@@ -32,7 +36,7 @@ function ApiRow({ api, groupId, tableNames }: { api: Api; groupId: number; table
         <VerbChip verb={api.verb} />
         <span className="font-mono text-sm text-slate-100">{api.name}</span>
         <span className="ml-auto">
-          <AuthBadge auth={api.auth} tableName={tableName} />
+          <AuthBadge auth={api.auth} tableName={resolveAuthTable(api.auth)} />
         </span>
       </Link>
     </li>
@@ -42,36 +46,45 @@ function ApiRow({ api, groupId, tableNames }: { api: Api; groupId: number; table
 function ApiGroupSection({
   group,
   workspaceId,
-  tableNames,
+  resolveAuthTable,
 }: {
   group: ApiGroup;
   workspaceId: number;
-  tableNames: TableNames;
+  resolveAuthTable: ResolveAuthTable;
 }) {
   const [page, setPage] = useState(1);
-  const { data, isLoading, isError, error, refetch } = useApis(workspaceId, group.id, page);
+  const query = useApis(workspaceId, group.id, page);
 
   return (
     <section className="mb-8">
       <h2 className="mb-3 font-mono text-sm font-semibold text-slate-300">{group.name}</h2>
-      {isLoading && <Loading label="Loading endpoints…" />}
-      {isError && <ErrorState error={error} onRetry={() => void refetch()} />}
-      {data && data.items.length === 0 && <EmptyState message="No endpoints in this group." />}
-      {data && data.items.length > 0 && (
-        <>
-          <ul className="flex flex-col gap-2">
-            {data.items.map((api) => (
-              <ApiRow key={api.id} api={api} groupId={group.id} tableNames={tableNames} />
-            ))}
-          </ul>
-          <Pagination
-            curPage={data.curPage}
-            hasPrev={data.prevPage != null}
-            hasNext={data.nextPage != null}
-            onPage={setPage}
-          />
-        </>
-      )}
+      <AsyncSection
+        query={query}
+        loadingLabel="Loading endpoints…"
+        emptyMessage="No endpoints in this group."
+        isEmpty={(data) => data.items.length === 0}
+      >
+        {(data) => (
+          <>
+            <ul className="flex flex-col gap-2">
+              {data.items.map((api) => (
+                <ApiRow
+                  key={api.id}
+                  api={api}
+                  groupId={group.id}
+                  resolveAuthTable={resolveAuthTable}
+                />
+              ))}
+            </ul>
+            <Pagination
+              curPage={data.curPage}
+              hasPrev={data.prevPage != null}
+              hasNext={data.nextPage != null}
+              onPage={setPage}
+            />
+          </>
+        )}
+      </AsyncSection>
     </section>
   );
 }
@@ -80,39 +93,36 @@ export function ApisPage() {
   const workspaceId = useWorkspaceId();
   const [page, setPage] = useState(1);
   const groups = useApiGroups(workspaceId, page);
-  const tables = useTables(workspaceId);
-
-  const tableNames: TableNames = new Map(
-    (tables.data?.items ?? []).map((t) => [t.id, t.name]),
-  );
+  const resolveAuthTable = useAuthTableName(workspaceId);
 
   return (
     <div className="mx-auto max-w-4xl">
       <h1 className="mb-6 text-xl font-semibold text-slate-100">APIs</h1>
-
-      {groups.isLoading && <Loading label="Loading API groups…" />}
-      {groups.isError && <ErrorState error={groups.error} onRetry={() => void groups.refetch()} />}
-      {groups.data && groups.data.items.length === 0 && (
-        <EmptyState message="No API groups in this workspace yet." />
-      )}
-      {groups.data && groups.data.items.length > 0 && (
-        <>
-          {groups.data.items.map((group) => (
-            <ApiGroupSection
-              key={group.id}
-              group={group}
-              workspaceId={workspaceId as number}
-              tableNames={tableNames}
+      <AsyncSection
+        query={groups}
+        loadingLabel="Loading API groups…"
+        emptyMessage="No API groups in this workspace yet."
+        isEmpty={(data) => data.items.length === 0}
+      >
+        {(data) => (
+          <>
+            {data.items.map((group) => (
+              <ApiGroupSection
+                key={group.id}
+                group={group}
+                workspaceId={workspaceId as number}
+                resolveAuthTable={resolveAuthTable}
+              />
+            ))}
+            <Pagination
+              curPage={data.curPage}
+              hasPrev={data.prevPage != null}
+              hasNext={data.nextPage != null}
+              onPage={setPage}
             />
-          ))}
-          <Pagination
-            curPage={groups.data.curPage}
-            hasPrev={groups.data.prevPage != null}
-            hasNext={groups.data.nextPage != null}
-            onPage={setPage}
-          />
-        </>
-      )}
+          </>
+        )}
+      </AsyncSection>
     </div>
   );
 }

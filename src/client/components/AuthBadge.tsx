@@ -3,19 +3,22 @@
  * otherwise Authenticated, naming the guarding auth table when it resolves.
  */
 import { isAuthenticated, type ApiAuth } from '../lib/meta/types';
+import { Chip } from './Chip';
 
 export function AuthBadge({ auth, tableName }: { auth?: ApiAuth; tableName?: string | null }) {
-  if (!isAuthenticated(auth)) {
-    return (
-      <span className="inline-flex items-center rounded-full bg-slate-800 px-2 py-0.5 text-xs font-medium text-slate-400">
-        Public
-      </span>
-    );
-  }
+  if (!isAuthenticated(auth)) return <Chip tone="muted">Public</Chip>;
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent">
-      <span aria-hidden>🔒</span>
+    <Chip tone="accent" icon="🔒">
       {tableName ? `Auth · ${tableName}` : 'Authenticated'}
-    </span>
+    </Chip>
+  );
+}
+
+/** Flag for a table that can be used for authentication (a user table). */
+export function AuthTableBadge() {
+  return (
+    <Chip tone="accent" icon="🔐">
+      Auth table
+    </Chip>
   );
 }

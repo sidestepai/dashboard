@@ -3,9 +3,10 @@
  * points the user at reconnecting to grant the missing permission, since that's
  * the most likely cause after the object browser's scopes were widened.
  */
+import { ApiError } from '../lib/api';
+
 export function errorMessage(error: unknown): { message: string; forbidden: boolean } {
-  const raw = error instanceof Error ? error.message : String(error);
-  const forbidden = /\b403\b/.test(raw);
+  const forbidden = error instanceof ApiError && error.status === 403;
   if (forbidden) {
     return {
       forbidden,

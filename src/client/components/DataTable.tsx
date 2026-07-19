@@ -30,13 +30,14 @@ export function DataTable({ columns, rows }: { columns: string[]; rows: TableRow
             <tr key={(row.id as string | number | undefined) ?? i} className="border-t border-slate-800">
               {columns.map((col) => {
                 const raw = row[col];
+                const text = formatCell(raw);
                 return (
                   <td
                     key={col}
                     className={`max-w-xs truncate px-4 py-2 ${raw === null ? 'text-slate-600' : ''}`}
-                    title={formatCell(raw)}
+                    title={text}
                   >
-                    {formatCell(raw)}
+                    {text}
                   </td>
                 );
               })}

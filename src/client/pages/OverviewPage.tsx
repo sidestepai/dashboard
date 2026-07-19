@@ -5,10 +5,9 @@
  * read doesn't blank the page.
  */
 import { useQueries } from '@tanstack/react-query';
-import { instanceGet } from '../lib/api';
-import { metaPaths } from '../lib/meta/paths';
-import { isAuthenticated, type Api, type Paginated } from '../lib/meta/types';
+import { isAuthenticated } from '../lib/meta/types';
 import { useApiGroups } from '../lib/meta/use-api-groups';
+import { apisQueryOptions } from '../lib/meta/use-apis';
 import { useTables } from '../lib/meta/use-tables';
 import { useWorkspaceId } from '../lib/meta/use-workspace';
 import { useAuth } from '../lib/auth-context';
@@ -34,12 +33,7 @@ export function OverviewPage() {
 
   const groupItems = groups.data?.items ?? [];
   const apiQueries = useQueries({
-    queries: groupItems.map((g) => ({
-      queryKey: ['apis', workspaceId, g.id, 1, WIDE],
-      enabled: workspaceId != null,
-      queryFn: () =>
-        instanceGet<Paginated<Api>>(metaPaths.apis(workspaceId as number, g.id, { page: 1, perPage: WIDE })),
-    })),
+    queries: groupItems.map((g) => apisQueryOptions(workspaceId, g.id, 1, WIDE)),
   });
 
   const allApis = apiQueries.flatMap((q) => q.data?.items ?? []);

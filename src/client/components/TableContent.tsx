@@ -9,9 +9,7 @@ import type { SchemaColumn, TableRow } from '../lib/meta/types';
 import { useTableContent } from '../lib/meta/use-table-content';
 import { DataTable } from './DataTable';
 import { Pagination } from './Pagination';
-import { Loading } from './Loading';
-import { EmptyState } from './EmptyState';
-import { ErrorState } from './ErrorState';
+import { AsyncSection } from './AsyncSection';
 
 /** Column order: schema columns first (with `id` ensured), else union of keys. */
 export function deriveColumns(schema: SchemaColumn[], rows: TableRow[]): string[] {
@@ -35,25 +33,27 @@ export function TableContent({
   schema: SchemaColumn[];
 }) {
   const [page, setPage] = useState(1);
-  const { data, isLoading, isError, error, refetch } = useTableContent(workspaceId, tableId, page);
-
-  if (isLoading) return <Loading label="Loading rows…" />;
-  if (isError) return <ErrorState error={error} onRetry={() => void refetch()} />;
-  if (!data) return null;
-  if (data.items.length === 0) return <EmptyState message="This table has no rows." />;
-
-  const columns = deriveColumns(schema, data.items);
+  const query = useTableContent(workspaceId, tableId, page);
 
   return (
-    <>
-      <DataTable columns={columns} rows={data.items} />
-      <Pagination
-        curPage={data.curPage}
-        hasPrev={data.prevPage != null}
-        hasNext={data.nextPage != null}
-        onPage={setPage}
-        total={data.itemsTotal}
-      />
-    </>
+    <AsyncSection
+      query={query}
+      loadingLabel="Loading rows…"
+      emptyMessage="This table has no rows."
+      isEmpty={(data) => data.items.length === 0}
+    >
+      {(data) => (
+        <>
+          <DataTable columns={deriveColumns(schema, data.items)} rows={data.items} />
+          <Pagination
+            curPage={data.curPage}
+            hasPrev={data.prevPage != null}
+            hasNext={data.nextPage != null}
+            onPage={setPage}
+            total={data.itemsTotal}
+          />
+        </>
+      )}
+    </AsyncSection>
   );
 }

@@ -7,9 +7,9 @@ import { useState } from 'react';
 import { useTableDetail } from '../lib/meta/use-table-detail';
 import { useWorkspaceId } from '../lib/meta/use-workspace';
 import type { SchemaColumn, TableDetail, TableIndex } from '../lib/meta/types';
-import { Loading } from '../components/Loading';
 import { EmptyState } from '../components/EmptyState';
-import { ErrorState } from '../components/ErrorState';
+import { AsyncSection } from '../components/AsyncSection';
+import { AuthTableBadge } from '../components/AuthBadge';
 import { TableContent } from '../components/TableContent';
 
 type Tab = 'schema' | 'content';
@@ -117,7 +117,7 @@ export function TableDetailPage() {
   const workspaceId = useWorkspaceId();
   const tId = tableId ? Number(tableId) : null;
   const [tab, setTab] = useState<Tab>('schema');
-  const { data, isLoading, isError, error, refetch } = useTableDetail(workspaceId, tId);
+  const query = useTableDetail(workspaceId, tId);
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -125,37 +125,30 @@ export function TableDetailPage() {
         ← Tables
       </Link>
 
-      {isLoading && <Loading label="Loading table…" />}
-      {isError && <ErrorState error={error} onRetry={() => void refetch()} />}
-      {!data && !isLoading && !isError && <EmptyState message="Table not found." />}
+      <AsyncSection query={query} loadingLabel="Loading table…" emptyMessage="Table not found.">
+        {(table) => (
+          <>
+            <div className="mb-6 flex items-center gap-3">
+              <h1 className="text-xl font-semibold text-slate-100">{table.name}</h1>
+              {table.auth && <AuthTableBadge />}
+            </div>
 
-      {data && (
-        <>
-          <div className="mb-6 flex items-center gap-3">
-            <h1 className="text-xl font-semibold text-slate-100">{data.name}</h1>
-            {data.auth && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent">
-                <span aria-hidden>🔐</span>
-                Auth table
-              </span>
+            <div className="mb-6 flex gap-6 border-b border-slate-800">
+              <TabButton active={tab === 'schema'} onClick={() => setTab('schema')}>
+                Schema
+              </TabButton>
+              <TabButton active={tab === 'content'} onClick={() => setTab('content')}>
+                Content
+              </TabButton>
+            </div>
+
+            {tab === 'schema' && <SchemaTab table={table} />}
+            {tab === 'content' && tId != null && (
+              <TableContent workspaceId={workspaceId} tableId={tId} schema={table.schema ?? []} />
             )}
-          </div>
-
-          <div className="mb-6 flex gap-6 border-b border-slate-800">
-            <TabButton active={tab === 'schema'} onClick={() => setTab('schema')}>
-              Schema
-            </TabButton>
-            <TabButton active={tab === 'content'} onClick={() => setTab('content')}>
-              Content
-            </TabButton>
-          </div>
-
-          {tab === 'schema' && <SchemaTab table={data} />}
-          {tab === 'content' && tId != null && (
-            <TableContent workspaceId={workspaceId} tableId={tId} schema={data.schema ?? []} />
-          )}
-        </>
-      )}
+          </>
+        )}
+      </AsyncSection>
     </div>
   );
 }

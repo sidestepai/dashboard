@@ -89,9 +89,7 @@ export function authTableId(auth: ApiAuth | undefined): number | null {
 
 /** Whether an API requires authentication (its `auth` field is truthy). */
 export function isAuthenticated(auth: ApiAuth | undefined): boolean {
-  if (auth == null || auth === false) return false;
-  if (typeof auth === 'object') return authTableId(auth) != null;
-  return Boolean(auth);
+  return auth === true || authTableId(auth) != null;
 }
 
 /** A database table (list projection). */

@@ -14,13 +14,22 @@ export class ReauthError extends Error {
   }
 }
 
+/** Thrown for a non-OK response, carrying the HTTP status so callers can react
+ * to it (e.g. 403 → insufficient scope) without sniffing the message. */
+export class ApiError extends Error {
+  constructor(readonly status: number) {
+    super(`request failed (${status})`);
+    this.name = 'ApiError';
+  }
+}
+
 async function parse<T>(res: Response): Promise<T> {
   if (res.status === 401) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (body.error === 'reauth_required') throw new ReauthError();
   }
   if (!res.ok) {
-    throw new Error(`request failed (${res.status})`);
+    throw new ApiError(res.status);
   }
   return (await res.json()) as T;
 }
@@ -46,9 +55,9 @@ export function instanceGet<T>(path: string): Promise<T> {
 }
 
 /**
- * Proxied instance meta-API POST. Used for read-only endpoints that take a body
- * (e.g. `table/{id}/content/search`), forwarded by the BFF with the token and
- * CSRF header attached.
+ * Proxied instance meta-API POST. Reserved for read-only endpoints that take a
+ * body (the deferred `table/{id}/content/search` filter/sort slice); forwarded
+ * by the BFF with the token and CSRF header attached.
  */
 export function instancePost<T>(path: string, body?: unknown): Promise<T> {
   return apiPost<T>(`/api/instance/${path.replace(/^\/+/, '')}`, body);

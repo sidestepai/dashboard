@@ -5,14 +5,13 @@
  */
 import { Link, useParams } from 'react-router-dom';
 import { useApiDetail } from '../lib/meta/use-api-detail';
-import { useTables } from '../lib/meta/use-tables';
+import { useAuthTableName } from '../lib/meta/use-auth-table-names';
 import { useWorkspaceId } from '../lib/meta/use-workspace';
-import { authTableId, type Api, type ApiInput } from '../lib/meta/types';
+import type { Api, ApiInput } from '../lib/meta/types';
 import { AuthBadge } from '../components/AuthBadge';
 import { VerbChip } from '../components/VerbChip';
-import { Loading } from '../components/Loading';
 import { EmptyState } from '../components/EmptyState';
-import { ErrorState } from '../components/ErrorState';
+import { AsyncSection } from '../components/AsyncSection';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -86,22 +85,17 @@ export function ApiDetailPage() {
   const workspaceId = useWorkspaceId();
   const gId = groupId ? Number(groupId) : null;
   const aId = apiId ? Number(apiId) : null;
-  const { data, isLoading, isError, error, refetch } = useApiDetail(workspaceId, gId, aId);
-  const tables = useTables(workspaceId);
-
-  const tableId = data ? authTableId(data.auth) : null;
-  const tableName =
-    tableId != null ? (tables.data?.items.find((t) => t.id === tableId)?.name ?? null) : null;
+  const query = useApiDetail(workspaceId, gId, aId);
+  const resolveAuthTable = useAuthTableName(workspaceId);
 
   return (
     <div className="mx-auto max-w-3xl">
       <Link to="/apis" className="mb-4 inline-block text-sm text-accent hover:underline">
         ← APIs
       </Link>
-      {isLoading && <Loading label="Loading endpoint…" />}
-      {isError && <ErrorState error={error} onRetry={() => void refetch()} />}
-      {data && !isLoading && !isError && <ApiDetail api={data} tableName={tableName} />}
-      {!data && !isLoading && !isError && <EmptyState message="Endpoint not found." />}
+      <AsyncSection query={query} loadingLabel="Loading endpoint…" emptyMessage="Endpoint not found.">
+        {(api) => <ApiDetail api={api} tableName={resolveAuthTable(api.auth)} />}
+      </AsyncSection>
     </div>
   );
 }
