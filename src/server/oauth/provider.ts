@@ -79,7 +79,7 @@ export class OpenIdProvider implements TokenProvider {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        client_name: 'sidestep dashboard',
+        client_name: 'SideStep Dashboard',
         redirect_uris: [redirectUri(this.appConfig)],
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
