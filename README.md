@@ -69,7 +69,7 @@ Set via environment (see [.env.example](.env.example)):
 | `APP_PORT` | `4000` | Fixed BFF port. The OAuth `redirect_uri` is registered as `http://127.0.0.1:${APP_PORT}/oauth/callback`, so **changing this forces a re-registration** on next launch. |
 | `SIDESTEP_STORE_MODE` | `file` | Credential storage backend. |
 | `SIDESTEP_SESSION_SECRET` | random per-process | Secret used to sign the local session cookie. Set it to keep sessions across BFF restarts. |
-| `XANO_OAUTH_SCOPE` | `offline_access workspace:read` | Scopes requested (and registered) for the connection. |
+| `XANO_OAUTH_SCOPE` | `offline_access workspace:read workspace:api:read workspace:database:read workspace:content:read` | Scopes requested (and registered) for the connection. The read scopes back the object browser (APIs, tables, content). Widening scopes on an existing install needs a fresh client registration — sign out and back in. |
 
 ## How auth works
 
