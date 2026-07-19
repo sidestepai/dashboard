@@ -4,12 +4,15 @@
  * returns to `/`) and login errors (`/?error=…`) resolve there too. Once
  * authenticated, the shell hosts a nested route table for the object browser.
  */
+import { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './lib/auth-context';
+import { createQueryClient } from './lib/query-client';
 import { Loading } from './components/Loading';
 import { AppShell } from './components/AppShell';
 import { LoginPage } from './pages/LoginPage';
-import { DashboardPage } from './pages/DashboardPage';
+import { OverviewPage } from './pages/OverviewPage';
 import { ApisPage } from './pages/ApisPage';
 import { ApiDetailPage } from './pages/ApiDetailPage';
 import { TablesPage } from './pages/TablesPage';
@@ -19,7 +22,7 @@ function AuthenticatedApp() {
   return (
     <AppShell>
       <Routes>
-        <Route path="/" element={<DashboardPage />} />
+        <Route path="/" element={<OverviewPage />} />
         <Route path="/apis" element={<ApisPage />} />
         <Route path="/apis/:groupId/:apiId" element={<ApiDetailPage />} />
         <Route path="/tables" element={<TablesPage />} />
@@ -38,11 +41,14 @@ function Gate() {
 }
 
 export function App() {
+  const [queryClient] = useState(createQueryClient);
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Gate />
-      </BrowserRouter>
-    </AuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <BrowserRouter>
+          <Gate />
+        </BrowserRouter>
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }

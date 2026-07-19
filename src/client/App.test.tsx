@@ -89,7 +89,9 @@ describe('App', () => {
     mockAuthed();
     window.history.pushState({}, '', '/tables/5');
     const { unmount } = render(<App />);
-    expect(await screen.findByRole('heading', { name: 'Table', level: 1 })).toBeInTheDocument();
+    // The table detail pane renders its Schema/Content tabs and back link.
+    expect(await screen.findByRole('button', { name: 'Schema' })).toBeInTheDocument();
+    expect(screen.getByText('← Tables')).toBeInTheDocument();
     unmount();
 
     // Unknown authenticated route redirects to Overview (the dashboard at `/`).
